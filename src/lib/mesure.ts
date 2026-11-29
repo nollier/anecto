@@ -5,6 +5,7 @@ export type TypeEvenement =
   | 'demande_notif_affichee'
   | 'demande_notif_acceptee'
   | 'demande_notif_refusee'
+  | 'permission_notif_retiree'
   | 'connu_par_repondu'
   | 'connu_par_passe'
   | 'partage_propose'
