@@ -19,6 +19,10 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
+const EXPO_RECEIPTS_URL = 'https://exp.host/--/api/v2/push/getReceipts';
+const EXPO_RECEIPTS_BATCH = 300; // limite conseillée par Expo
+// Expo conseille d'attendre au moins 15 minutes avant de lire un accusé.
+const DELAI_ACCUSE_MS = 15 * 60 * 1000;
 const EXPO_BATCH_SIZE = 100; // limite de l'API Expo
 const FENETRE_MINUTES = 15; // doit correspondre au pas du cron
 
@@ -97,6 +101,85 @@ async function envoyerLot(messages: Message[]): Promise<Ticket[]> {
   return (payload?.data ?? []) as Ticket[];
 }
 
+interface Accuse {
+  status: 'ok' | 'error';
+  message?: string;
+  details?: { error?: string };
+}
+
+/**
+ * Lit les accusés de livraison des tickets du passage précédent.
+ *
+ * Un ticket « ok » ne dit pas que le téléphone a reçu la notification : Apple
+ * ou Google peuvent la refuser ensuite (clé APNs/FCM expirée, jeton révoqué).
+ * Seul l'accusé le dit. Les erreurs remontent dans `problemes`, donc dans
+ * `notification_runs`, au lieu de disparaître.
+ */
+async function lireAccuses(
+  supabase: ReturnType<typeof createClient>,
+  problemes: string[],
+  jetonsMorts: string[]
+): Promise<{ lus: number; erreurs: Record<string, number> }> {
+  const erreurs: Record<string, number> = {};
+  const limite = new Date(Date.now() - DELAI_ACCUSE_MS).toISOString();
+  const { data: tickets, error } = await supabase
+    .from('push_tickets')
+    .select('id, expo_push_token')
+    .lt('created_at', limite)
+    .limit(1000);
+  if (error) {
+    problemes.push(`push_tickets : ${error.message}`);
+    return { lus: 0, erreurs };
+  }
+  const liste = (tickets ?? []) as { id: string; expo_push_token: string }[];
+  let lus = 0;
+
+  for (let i = 0; i < liste.length; i += EXPO_RECEIPTS_BATCH) {
+    const lot = liste.slice(i, i + EXPO_RECEIPTS_BATCH);
+    let accuses: Record<string, Accuse>;
+    try {
+      const res = await fetch(EXPO_RECEIPTS_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ ids: lot.map((t) => t.id) }),
+        signal: AbortSignal.timeout(30000),
+      });
+      if (!res.ok) throw new Error(`Expo ${res.status} : ${(await res.text()).slice(0, 300)}`);
+      accuses = ((await res.json())?.data ?? {}) as Record<string, Accuse>;
+    } catch (err) {
+      problemes.push(`Accusés : ${err}`);
+      continue; // on retentera au passage suivant
+    }
+
+    for (const t of lot) {
+      const a = accuses[t.id];
+      if (!a) continue; // pas encore disponible (ou expiré, purgé plus bas)
+      lus++;
+      if (a.status === 'error') {
+        const code = a.details?.error ?? 'inconnu';
+        erreurs[code] = (erreurs[code] ?? 0) + 1;
+        if (erreurs[code] <= 3) {
+          problemes.push(`accusé ${t.expo_push_token} : ${code} ${a.message ?? ''}`.trim());
+        }
+        if (code === 'DeviceNotRegistered') jetonsMorts.push(t.expo_push_token);
+      }
+    }
+
+    const traites = lot.filter((t) => accuses[t.id]).map((t) => t.id);
+    if (traites.length > 0) {
+      await supabase.from('push_tickets').delete().in('id', traites);
+    }
+  }
+
+  // Expo garde les accusés 24 h : au-delà, un ticket ne sera plus jamais lu.
+  await supabase
+    .from('push_tickets')
+    .delete()
+    .lt('created_at', new Date(Date.now() - 24 * 3600 * 1000).toISOString());
+
+  return { lus, erreurs };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -122,6 +205,9 @@ Deno.serve(async (req) => {
   const dus = (cibles ?? []) as Cible[];
   const messages: Message[] = [];
   const problemes: string[] = [];
+  const jetonsMorts: string[] = [];
+
+  const accuses = await lireAccuses(supabase, problemes, jetonsMorts);
 
   for (const cible of dus) {
     // Réserve l'anecdote du jour et incrémente le compteur, dans la même
@@ -134,7 +220,9 @@ Deno.serve(async (req) => {
       problemes.push(`${cible.user_id} : ${error.message}`);
       continue;
     }
-    if (!data) {
+    // Une fonction SQL qui renvoie un type composite « null » arrive ici
+    // comme un objet aux champs tous nuls : on teste l'id, pas l'objet.
+    if (!data || !data.id) {
       // Stock épuisé pour sa ville : ce n'est pas une erreur, c'est un
       // manque de contenu. On le compte pour pouvoir le voir venir.
       problemes.push(`${cible.user_id} : aucune anecdote disponible`);
@@ -211,7 +299,7 @@ Deno.serve(async (req) => {
   }
 
   let envoyes = 0;
-  const jetonsMorts: string[] = [];
+  const nouveauxTickets: { id: string; expo_push_token: string }[] = [];
   const rappelsOk = new Set<string>();
 
   for (let i = 0; i < messages.length; i += EXPO_BATCH_SIZE) {
@@ -228,6 +316,7 @@ Deno.serve(async (req) => {
     tickets.forEach((ticket, index) => {
       if (ticket.status === 'ok') {
         envoyes++;
+        if (ticket.id) nouveauxTickets.push({ id: ticket.id, expo_push_token: lot[index].to });
         if (lot[index].data.type === 'rappel') rappelsOk.add(lot[index].to);
         return;
       }
@@ -253,6 +342,11 @@ Deno.serve(async (req) => {
     if (error) problemes.push(`evenements : ${error.message}`);
   }
 
+  if (nouveauxTickets.length > 0) {
+    const { error } = await supabase.from('push_tickets').insert(nouveauxTickets);
+    if (error) problemes.push(`push_tickets : ${error.message}`);
+  }
+
   if (jetonsMorts.length > 0) {
     await supabase
       .from('profiles')
@@ -265,8 +359,13 @@ Deno.serve(async (req) => {
     sent_count: envoyes,
     error_count: problemes.length,
     details:
-      problemes.length > 0 || evenements.length > 0
-        ? { rappels_envoyes: evenements.length, problemes: problemes.slice(0, 50) }
+      problemes.length > 0 || evenements.length > 0 || accuses.lus > 0
+        ? {
+            rappels_envoyes: evenements.length,
+            accuses_lus: accuses.lus,
+            accuses_erreurs: accuses.erreurs,
+            problemes: problemes.slice(0, 50),
+          }
         : null,
   };
 

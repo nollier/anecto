@@ -3,6 +3,7 @@ import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { supabase } from './supabase';
+import { noter } from './mesure';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -34,10 +35,45 @@ export async function syncPushToken(): Promise<void> {
   // `DemandeNotifications`). Ici, on ne récupère le jeton que si la
   // permission est déjà accordée.
   const token = await registerForPushNotificationsAsync({ demander: false });
-  if (!token) return;
+  if (!token) {
+    await retirerJetonSiPermissionRetiree();
+    return;
+  }
 
   const { error } = await supabase.rpc('enregistrer_jeton_push', { p_token: token });
   if (error) console.warn('Jeton push non enregistré', error.message);
+}
+
+/**
+ * La permission a été retirée sur le téléphone (réglages, mise à jour système,
+ * restauration) alors qu'un jeton est encore en base : on le retire.
+ *
+ * Sans ça, le serveur continue d'envoyer chaque jour, Expo répond « ok », et
+ * le téléphone n'affiche rien : la panne est invisible. Pire, la proposition
+ * de réactiver (`DemandeNotifications`) ne s'affiche jamais, puisqu'elle
+ * suppose qu'il n'y a pas de jeton en base.
+ */
+async function retirerJetonSiPermissionRetiree(): Promise<void> {
+  try {
+    if (!Device.isDevice) return;
+    const { status } = await Notifications.getPermissionsAsync();
+    if (status !== 'denied') return; // accordée, ou jamais demandée
+
+    const { data: auth } = await supabase.auth.getUser();
+    const userId = auth?.user?.id;
+    if (!userId) return;
+    const { data: profil } = await supabase
+      .from('profiles')
+      .select('expo_push_token')
+      .eq('id', userId)
+      .maybeSingle();
+    if (!profil?.expo_push_token) return;
+
+    await oublierJetonPush();
+    noter('permission_notif_retiree', { plateforme: Platform.OS });
+  } catch (err) {
+    console.warn('Vérification de la permission impossible', err);
+  }
 }
 
 /**
