@@ -4,26 +4,28 @@
 // suffit plus, elle est balayée avec les autres. Un email, un seul, le ramène
 // vers l'app avant qu'il ne l'oublie tout à fait.
 //
-// Qui relancer, c'est `relances_a_envoyer()` qui le décide : jamais deux fois
-// pour le même retard. Il faut une lecture après la relance pour qu'un nouveau
-// retard de cinq en déclenche une autre.
+// Qui relancer, c'est `relances_a_envoyer()` qui le décide (opt-in
+// `relances_email`, jamais deux fois pour le même retard). `peut_relancer`
+// applique en plus les plafonds communs à tous les canaux. Il faut une
+// lecture après la relance pour qu'un nouveau retard de cinq en déclenche
+// une autre.
 //
-// `relance_retard_at` n'est écrit qu'après un envoi réussi, comme
-// `notified_at` dans notify-city-ready : un échec SMTP repart au passage
-// suivant au lieu de se perdre.
+// `relance_retard_at` et le journal ne sont écrits qu'après un envoi réussi :
+// un échec SMTP repart au passage suivant au lieu de se perdre.
+//
+// Chaque message porte un lien de désinscription en un clic (jeton HMAC,
+// secret ANNECTO_DESINSCRIPTION_SECRET) et les en-têtes List-Unsubscribe.
 
 import { createClient } from 'npm:@supabase/supabase-js@^2';
+import { entetesDesinscription, lienDesinscriptionRelance } from './jeton.ts';
 import { lireReglages, ouvrirEnvoi } from './mail.ts';
+import { messageRelance } from './message.ts';
 import { corsHeaders, fail, json } from './http.ts';
 
 const ADMIN_SECRET = Deno.env.get('ANECTO_ADMIN_SECRET');
+const SECRET_DESINSCRIPTION = Deno.env.get('ANECTO_DESINSCRIPTION_SECRET');
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-
-// Liens directs vers les fiches App Store et Google Play. Un lien `anecto://`
-// serait bloqué par la plupart des messageries.
-const LIEN_APP_STORE = 'https://apps.apple.com/fr/app/anecto-anecdotes-locales/id6804257118';
-const LIEN_GOOGLE_PLAY = 'https://play.google.com/store/apps/details?id=fr.anecto.app';
 
 const MAX_PAR_PASSAGE = 100;
 
@@ -32,47 +34,6 @@ interface Relance {
   email: string;
   ville: string;
   en_attente: number;
-}
-
-function echapper(texte: string): string {
-  return texte
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function message(r: Relance): { sujet: string; texte: string; html: string } {
-  const n = r.en_attente;
-  const sujet = `${n} anecdotes sur ${r.ville} t'attendent`;
-  const pied =
-    "Tu reçois ce message parce que tu as un compte Anecto. Si tu ne veux plus recevoir l'anecdote du jour, tu peux changer l'heure ou te désinscrire dans les Réglages de l'app.";
-
-  const texte = [
-    `Tu as ${n} anecdotes en attente`,
-    '',
-    `Depuis ta dernière visite, Anecto t'a gardé ${n} histoires sur ${r.ville}.`,
-    '',
-    "Elles restent dans ton historique : ouvre l'app pour les lire, dans l'ordre que tu veux.",
-    '',
-    `App Store : ${LIEN_APP_STORE}`,
-    `Google Play : ${LIEN_GOOGLE_PLAY}`,
-    '',
-    '---',
-    pied,
-  ].join('\n');
-
-  const html = `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;max-width:520px;margin:0 auto;padding:32px 24px;color:#1a1a1a">
-  <div style="font-size:24px;font-weight:700;color:#b3402f;margin-bottom:16px">Tu as ${n} anecdotes en attente</div>
-  <p style="font-size:16px;line-height:1.6;margin:0 0 16px">Depuis ta dernière visite, Anecto t'a gardé ${n} histoires sur ${echapper(
-    r.ville
-  )}.</p>
-  <p style="font-size:16px;line-height:1.6;margin:0 0 28px">Elles restent dans ton historique : ouvre l'app pour les lire, dans l'ordre que tu veux.</p>
-  <p style="margin:0 0 32px"><a href="${LIEN_APP_STORE}" style="display:inline-block;background:#b3402f;color:#fff;text-decoration:none;font-weight:600;font-size:16px;padding:12px 22px;border-radius:8px">App Store</a> <a href="${LIEN_GOOGLE_PLAY}" style="display:inline-block;background:#b3402f;color:#fff;text-decoration:none;font-weight:600;font-size:16px;padding:12px 22px;border-radius:8px">Google Play</a></p>
-  <p style="font-size:12px;line-height:1.6;color:#999;border-top:1px solid #eee;padding-top:16px;margin:0">${pied}</p>
-</div>`;
-
-  return { sujet, texte, html };
 }
 
 Deno.serve(async (req) => {
@@ -85,6 +46,9 @@ Deno.serve(async (req) => {
   if (!ADMIN_SECRET || req.headers.get('x-anecto-admin-secret') !== ADMIN_SECRET) {
     return fail('Non autorisé.', 401);
   }
+  if (!SECRET_DESINSCRIPTION) {
+    return fail('Secret ANNECTO_DESINSCRIPTION_SECRET manquant.', 500);
+  }
 
   const reglages = lireReglages();
   if (!reglages) {
@@ -92,6 +56,7 @@ Deno.serve(async (req) => {
   }
 
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+  const maintenant = new Date().toISOString();
 
   const { data, error } = await supabase.rpc('relances_a_envoyer', { p_limit: MAX_PAR_PASSAGE });
   if (error) {
@@ -100,20 +65,49 @@ Deno.serve(async (req) => {
   }
 
   const relances = (data ?? []) as Relance[];
-  if (relances.length === 0) {
-    return json({ relances: 0 });
+  const eligibles: Relance[] = [];
+  let ecartees = 0;
+
+  for (const r of relances) {
+    const { data: profil, error: lecture } = await supabase
+      .from('profiles')
+      .select('relances_email')
+      .eq('id', r.user_id)
+      .maybeSingle();
+    if (lecture) return json({ error: `relances_email : ${lecture.message}` }, 500);
+    if (!profil?.relances_email) {
+      ecartees++;
+      continue;
+    }
+
+    const { data: autorise, error: regle } = await supabase.rpc('peut_relancer', {
+      user_id: r.user_id,
+      maintenant,
+    });
+    if (regle) return json({ error: `peut_relancer : ${regle.message}` }, 500);
+    if (autorise !== true) {
+      ecartees++;
+      continue;
+    }
+    eligibles.push(r);
   }
 
+  if (eligibles.length === 0) {
+    return json({ relances: 0, ecartees });
+  }
+
+  const base = `${SUPABASE_URL}/functions/v1`;
   const envoi = await ouvrirEnvoi(reglages);
-  const marquer: string[] = [];
+  const partis: Relance[] = [];
   const echecs: string[] = [];
 
   try {
-    for (const r of relances) {
-      const { sujet, texte, html } = message(r);
+    for (const r of eligibles) {
       try {
-        await envoi.envoyer(r.email, sujet, texte, html);
-        marquer.push(r.user_id);
+        const lien = await lienDesinscriptionRelance(base, r.user_id, SECRET_DESINSCRIPTION);
+        const { sujet, texte, html } = messageRelance(r, lien);
+        await envoi.envoyer(r.email, sujet, texte, html, entetesDesinscription(lien));
+        partis.push(r);
       } catch (err) {
         console.error(`Envoi vers ${r.email}`, err);
         echecs.push(r.email);
@@ -123,18 +117,30 @@ Deno.serve(async (req) => {
     await envoi.fermer().catch((err) => console.error('Fermeture SMTP', err));
   }
 
-  if (marquer.length > 0) {
+  if (partis.length > 0) {
+    // Le marquage d'abord : sans lui, la même série de retard reviendrait.
+    // Le journal ensuite : c'est lui qui compte pour les plafonds communs.
     const { error: erreurMarquage } = await supabase
       .from('profiles')
-      .update({ relance_retard_at: new Date().toISOString() })
-      .in('id', marquer);
+      .update({ relance_retard_at: maintenant })
+      .in('id', partis.map((r) => r.user_id));
 
-    if (erreurMarquage) {
-      // Les emails sont partis : sans marquage, ils repartiraient demain.
-      console.error('Marquage échoué', erreurMarquage);
-      return json({ relances: marquer.length, error: `Marquage échoué : ${erreurMarquage.message}` }, 500);
+    const { error: journal } = await supabase.from('journal_relances').insert(
+      partis.map((r) => ({
+        user_id: r.user_id,
+        canal: 'mail',
+        type: 'relance_retard',
+        envoye_le: maintenant,
+        meta: { en_attente: r.en_attente },
+      })),
+    );
+
+    if (erreurMarquage || journal) {
+      const message = erreurMarquage?.message ?? journal?.message;
+      console.error('Trace de relance incomplète', message);
+      return json({ relances: partis.length, error: `Trace incomplète : ${message}` }, 500);
     }
   }
 
-  return json({ relances: marquer.length, echecs: echecs.length });
+  return json({ relances: partis.length, ecartees, echecs: echecs.length });
 });

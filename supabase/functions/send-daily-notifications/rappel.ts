@@ -2,8 +2,8 @@
 //
 // Courts, chaleureux, et sans rien dévoiler : le titre n'apparaît pas, pour
 // que la curiosité reste entière. Cinq formulations en rotation selon le
-// jour, si bien qu'un lecteur rappelé trois soirs de suite ne lit jamais deux
-// fois la même phrase.
+// jour. L'envoi n'est plus tous les soirs : `peut_relancer` interdit deux
+// jours de suite.
 
 const RAPPELS: ((ville: string) => { title: string; body: string })[] = [
   (ville) => ({
