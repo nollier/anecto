@@ -60,3 +60,15 @@ verify_jwt = false
 # session. Protégé par un jeton HMAC propre à chaque compte.
 [functions.desinscription-annonces]
 verify_jwt = false
+
+# Lien de désinscription des e-mails de relance (retard de lecture).
+# Ouvert depuis une boîte, sans session. Jeton HMAC signé avec
+# ANNECTO_DESINSCRIPTION_SECRET, jamais avec une valeur en dur.
+[functions.desinscription]
+verify_jwt = false
+
+# Rappel push du vote n°1. Pas de cron ici : le SQL prévu (mercredi
+# 2 décembre 2026, 9 h, heure de Paris) est dans
+# supabase/manuel/rappel-vote.cron.sql et ne part pas avec les migrations.
+[functions.rappel-vote]
+verify_jwt = false

@@ -262,10 +262,14 @@ Deno.serve(async (req) => {
   }
 
   // Second passage : le rappel du soir (ou du lendemain matin) pour qui n'a
-  // pas ouvert l'anecdote du jour. `rappels_a_envoyer` décide qui ; la ligne
-  // de `rappels_push` est réservée avant l'envoi, et sa clé primaire garantit
-  // un rappel par jour au plus, même si deux passages se chevauchent.
+  // pas ouvert l'anecdote du jour. `rappels_a_envoyer` décide qui est en
+  // retard ; `peut_relancer` applique les plafonds communs (pas deux jours
+  // de suite, 2 sur 7 jours, 3 par période d'inactivité, rien le jour d'une
+  // ouverture). La ligne de `rappels_push` n'est réservée qu'après ce feu
+  // vert, et sa clé primaire garantit un rappel par jour au plus.
   const rappelsPartis: Rappel[] = [];
+  let rappelsEcartes = 0;
+  const maintenantRelance = new Date().toISOString();
   const { data: rappels, error: rappelsError } = await supabase.rpc('rappels_a_envoyer', {
     p_window_minutes: FENETRE_MINUTES,
   });
@@ -274,6 +278,19 @@ Deno.serve(async (req) => {
   }
 
   for (const r of (rappels ?? []) as Rappel[]) {
+    const { data: autorise, error: regle } = await supabase.rpc('peut_relancer', {
+      user_id: r.user_id,
+      maintenant: maintenantRelance,
+    });
+    if (regle) {
+      problemes.push(`peut_relancer ${r.user_id} : ${regle.message}`);
+      continue;
+    }
+    if (autorise !== true) {
+      rappelsEcartes++;
+      continue;
+    }
+
     const { data: reserve, error } = await supabase
       .from('rappels_push')
       .upsert(
@@ -340,6 +357,18 @@ Deno.serve(async (req) => {
   if (evenements.length > 0) {
     const { error } = await supabase.from('evenements').insert(evenements);
     if (error) problemes.push(`evenements : ${error.message}`);
+    const { error: journal } = await supabase.from('journal_relances').insert(
+      rappelsPartis
+        .filter((r) => rappelsOk.has(r.expo_push_token))
+        .map((r) => ({
+          user_id: r.user_id,
+          canal: 'push',
+          type: 'rappel_soir',
+          envoye_le: new Date().toISOString(),
+          meta: { jour: r.jour, anecdote_id: r.anecdote_id },
+        })),
+    );
+    if (journal) problemes.push(`journal_relances : ${journal.message}`);
   }
 
   if (nouveauxTickets.length > 0) {
@@ -359,9 +388,10 @@ Deno.serve(async (req) => {
     sent_count: envoyes,
     error_count: problemes.length,
     details:
-      problemes.length > 0 || evenements.length > 0 || accuses.lus > 0
+      problemes.length > 0 || evenements.length > 0 || accuses.lus > 0 || rappelsEcartes > 0
         ? {
             rappels_envoyes: evenements.length,
+            rappels_ecartes: rappelsEcartes,
             accuses_lus: accuses.lus,
             accuses_erreurs: accuses.erreurs,
             problemes: problemes.slice(0, 50),

@@ -84,7 +84,13 @@ export async function ouvrirEnvoi(reglages: Reglages) {
   });
 
   return {
-    async envoyer(destinataire: string, sujet: string, texte: string, html: string) {
+    async envoyer(
+      destinataire: string,
+      sujet: string,
+      texte: string,
+      html: string,
+      entetes: Record<string, string> = {},
+    ) {
       await client.send({
         from: `Anecto <${reglages.expediteur}>`,
         replyTo: reglages.expediteur,
@@ -92,6 +98,7 @@ export async function ouvrirEnvoi(reglages: Reglages) {
         subject: encoderSujet(sujet),
         content: texte,
         html,
+        headers: entetes,
       });
     },
     async fermer() {
