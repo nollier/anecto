@@ -1,0 +1,93 @@
+// node --experimental-strip-types --test src/lib/imageAnecdote.test.ts
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  RATIO_CADRE,
+  formaterCredit,
+  imagePubliee,
+  licenceAffichable,
+  renduImage,
+  tableImagesAbsente,
+  type PhotoAnecdote,
+} from './imageAnecdote.ts';
+
+const photo: PhotoAnecdote = {
+  url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/F.jpg/800px-F.jpg',
+  largeur: 800,
+  hauteur: 533,
+  auteur: 'Jeanne Dupont',
+  licence: 'CC BY-SA 4.0',
+  url_source: 'https://commons.wikimedia.org/wiki/File:F.jpg',
+  texte_alternatif: 'La flèche tronquée, Bordeaux',
+  statut: 'publiee',
+};
+
+test('le crédit se lit en entier, avec la licence et la source', () => {
+  assert.equal(
+    formaterCredit('Jeanne Dupont', 'CC BY-SA 4.0'),
+    'Photo : Jeanne Dupont, CC BY-SA 4.0, Wikimedia Commons',
+  );
+  assert.equal(
+    formaterCredit('auteur inconnu', 'Domaine public'),
+    'Photo : auteur inconnu, Domaine public, Wikimedia Commons',
+  );
+});
+
+test('seules les licences réutilisables s’affichent', () => {
+  assert.equal(licenceAffichable('CC0'), true);
+  assert.equal(licenceAffichable('CC BY 4.0'), true);
+  assert.equal(licenceAffichable('CC BY-SA 4.0'), true);
+  assert.equal(licenceAffichable('Domaine public'), true);
+  assert.equal(licenceAffichable('CC BY-NC 4.0'), false);
+  assert.equal(licenceAffichable('CC BY-ND 2.0'), false);
+  assert.equal(licenceAffichable('GFDL'), false);
+  assert.equal(licenceAffichable(''), false);
+  assert.equal(licenceAffichable(null), false);
+});
+
+test('sans image publiée, rien n’est rendu', () => {
+  assert.equal(renduImage({}), null);
+  assert.equal(renduImage({ image: null }), null);
+  assert.equal(renduImage({ image: { ...photo, statut: 'proposee' } }), null);
+  assert.equal(renduImage({ image: { ...photo, statut: 'rejetee' } }), null);
+  assert.equal(renduImage({ image: [] }), null);
+  assert.equal(imagePubliee(null), null);
+});
+
+test('une image publiée réserve un cadre 3:2 et le crédit cliquable', () => {
+  const rendu = renduImage({ image: photo });
+  assert.ok(rendu);
+  assert.equal(rendu.ratio, RATIO_CADRE);
+  assert.equal(rendu.ratio, 1.5);
+  assert.equal(rendu.url, photo.url);
+  assert.equal(rendu.alt, 'La flèche tronquée, Bordeaux');
+  assert.equal(rendu.urlSource, photo.url_source);
+  assert.equal(rendu.credit, 'Photo : Jeanne Dupont, CC BY-SA 4.0, Wikimedia Commons');
+});
+
+test('une jointure ne garde que la ligne publiée et licenciée', () => {
+  const rendu = renduImage({
+    image: [
+      { ...photo, statut: 'proposee', url: 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Brouillon.jpg' },
+      photo,
+    ],
+  });
+  assert.equal(rendu?.url, photo.url);
+  assert.equal(renduImage({ image: [{ ...photo, licence: 'CC BY-NC 4.0' }] }), null);
+  assert.equal(renduImage({ image: { ...photo, url: 'https://exemple.fr/photo.jpg' } }), null);
+  assert.equal(
+    renduImage({ image: { ...photo, url_source: 'https://fr.wikipedia.org/wiki/Bordeaux' } }),
+    null,
+  );
+  assert.equal(renduImage({ image: { ...photo, texte_alternatif: '  ' } }), null);
+});
+
+test('avant la migration, l’absence de table n’est pas une panne d’historique', () => {
+  assert.equal(
+    tableImagesAbsente("Could not find the table 'public.anecdote_images' in the schema cache"),
+    true,
+  );
+  assert.equal(tableImagesAbsente('relation "anecdote_images" does not exist'), true);
+  assert.equal(tableImagesAbsente('JWT expired'), false);
+});

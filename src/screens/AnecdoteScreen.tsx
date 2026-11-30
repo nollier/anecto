@@ -13,6 +13,7 @@ import {
   texteDuTitre,
 } from '../lib/tailleLecture';
 import ReglageTaille, { useTailleLecture } from '../components/ReglageTaille';
+import ImageAnecdote from '../components/ImageAnecdote';
 
 /**
  * Relecture d'une anecdote déjà lue, ouverte depuis l'historique.
@@ -68,6 +69,8 @@ export default function AnecdoteScreen() {
             })}`
           : ''}
       </Text>
+
+      <ImageAnecdote key={anecdote.id} anecdote={anecdote} />
 
       {/* Comme sur l'écran du jour : l'accroche porte le titre, avec repli sur
           l'étiquette courte pour les anecdotes d'avant l'accroche. */}
