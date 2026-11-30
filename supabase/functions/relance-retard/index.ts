@@ -20,10 +20,10 @@ const ADMIN_SECRET = Deno.env.get('ANECTO_ADMIN_SECRET');
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 
-// La page qui mène aux deux magasins : si l'app est installée, la fiche
-// propose de l'ouvrir. Un lien `anecto://` serait bloqué par la plupart des
-// messageries.
-const LIEN_APP = 'https://nollier.github.io/anecto/telecharger/';
+// Liens directs vers les fiches App Store et Google Play. Un lien `anecto://`
+// serait bloqué par la plupart des messageries.
+const LIEN_APP_STORE = 'https://apps.apple.com/fr/app/anecto-anecdotes-locales/id6804257118';
+const LIEN_GOOGLE_PLAY = 'https://play.google.com/store/apps/details?id=fr.anecto.app';
 
 const MAX_PAR_PASSAGE = 100;
 
@@ -55,7 +55,8 @@ function message(r: Relance): { sujet: string; texte: string; html: string } {
     '',
     "Elles restent dans ton historique : ouvre l'app pour les lire, dans l'ordre que tu veux.",
     '',
-    `Ouvrir Anecto : ${LIEN_APP}`,
+    `App Store : ${LIEN_APP_STORE}`,
+    `Google Play : ${LIEN_GOOGLE_PLAY}`,
     '',
     '---',
     pied,
@@ -67,7 +68,7 @@ function message(r: Relance): { sujet: string; texte: string; html: string } {
     r.ville
   )}.</p>
   <p style="font-size:16px;line-height:1.6;margin:0 0 28px">Elles restent dans ton historique : ouvre l'app pour les lire, dans l'ordre que tu veux.</p>
-  <p style="margin:0 0 32px"><a href="${LIEN_APP}" style="display:inline-block;background:#b3402f;color:#fff;text-decoration:none;font-weight:600;font-size:16px;padding:12px 22px;border-radius:8px">Ouvrir Anecto</a></p>
+  <p style="margin:0 0 32px"><a href="${LIEN_APP_STORE}" style="display:inline-block;background:#b3402f;color:#fff;text-decoration:none;font-weight:600;font-size:16px;padding:12px 22px;border-radius:8px">App Store</a> <a href="${LIEN_GOOGLE_PLAY}" style="display:inline-block;background:#b3402f;color:#fff;text-decoration:none;font-weight:600;font-size:16px;padding:12px 22px;border-radius:8px">Google Play</a></p>
   <p style="font-size:12px;line-height:1.6;color:#999;border-top:1px solid #eee;padding-top:16px;margin:0">${pied}</p>
 </div>`;
 
