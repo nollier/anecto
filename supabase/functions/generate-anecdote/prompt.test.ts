@@ -80,6 +80,9 @@ test('le prompt demande un langage simple et n’exige pas de jargon non expliqu
     /N'écris aucune date, aucun chiffre, aucun nom propre qui ne figure pas dans le dossier/
   );
   assert.match(redaction, /180 à 250 mots/);
+  assert.match(redaction, /jamais plus de \$\{MAX_BODY_CHARS\} caractères/);
+  assert.match(tout, /export const MAX_CORPS_CHARS = 1800/);
+  assert.doesNotMatch(tout, /2300/);
   assert.doesNotMatch(redaction, /240 à 400 mots/);
   assert.doesNotMatch(redaction, /au moins trois citations/);
   assert.match(

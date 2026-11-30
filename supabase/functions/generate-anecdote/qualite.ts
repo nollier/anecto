@@ -17,6 +17,8 @@ import { MAX_CITATIONS, MIN_CITATION_CHARS, sourceVerifiable } from './verificat
 // 180 à 250 mots : environ une minute de lecture. Même plafond que le prompt.
 export const MIN_MOTS = 180;
 export const MAX_MOTS = 250;
+// 250 mots tiennent en 1 500 à 1 700 caractères. Au-delà, le texte dépasse la minute.
+export const MAX_CORPS_CHARS = 1800;
 export const MIN_PARAGRAPHES = 4;
 export const MAX_PARAGRAPHES = 5;
 export const MIN_MOTS_ACCROCHE = 10;
@@ -196,6 +198,9 @@ export function controlerRedaction(r: ARediger): Qualite {
   const motsCorps = mots(corps);
   if (motsCorps < MIN_MOTS || motsCorps > MAX_MOTS) {
     problemes.push(`Corps de ${motsCorps} mots, attendu entre ${MIN_MOTS} et ${MAX_MOTS}.`);
+  }
+  if (corps.length > MAX_CORPS_CHARS) {
+    problemes.push(`Corps de ${corps.length} caractères, maximum ${MAX_CORPS_CHARS}.`);
   }
 
   const paragraphes = corps.split(/\n\s*\n/).filter((p) => p.trim()).length;

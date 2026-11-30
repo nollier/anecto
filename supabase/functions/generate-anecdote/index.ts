@@ -56,7 +56,7 @@ import { type Axe, fetchExtract, fetchWikipediaDocs, lireAxe, ordreAxes } from '
 import { fetchPatrimoineDocs } from './patrimoine.ts';
 import type { SourceDoc } from './sources.ts';
 import { controler, normalize } from './verification.ts';
-import { controlerRedaction, couperAuFormat, MAX_MOTS, MIN_MOTS, neutraliserAffects, type Qualite } from './qualite.ts';
+import { controlerRedaction, couperAuFormat, MAX_CORPS_CHARS, MAX_MOTS, MIN_MOTS, neutraliserAffects, type Qualite } from './qualite.ts';
 import { articleDejaTraite, articlesSpecifiques, type Existante } from './doublons.ts';
 import {
   DOUBLONS_PLAN_SYSTEM,
@@ -91,12 +91,11 @@ const REDACTIONS_SIMULTANEES = 2;
 const client = () => createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 type Db = ReturnType<typeof client>;
 
-// Une minute de lecture : 180 à 250 mots, pas un paragraphe. Le plancher en
-// caractères refuse trois phrases ; il reste assez bas pour qu'un récit de
-// 180 mots aux mots courts ne soit pas écarté. Le plafond reste sous les
-// 4000 caractères de la table : les anecdotes déjà en base ne sont pas reprises.
+// Une minute de lecture : 180 à 250 mots. 250 mots font 1 500 à 1 700
+// caractères : le plafond est 1 800, le plancher 900. La table, elle, reste
+// à 4 000 : les anecdotes déjà en base ne sont pas reprises.
 const MIN_BODY_CHARS = 900;
-const MAX_BODY_CHARS = 2300;
+const MAX_BODY_CHARS = MAX_CORPS_CHARS;
 const MAX_ACCROCHE_CHARS = 180;
 
 // Enveloppes de dossier, par origine : sans réservation, Wikipédia remplirait
@@ -201,7 +200,7 @@ FORME ATTENDUE
 
 - "titre" : un hook à deux temps — élément concret, puis rebondissement. Le contraste fait l'accroche. Exemples : « Le fort bâti pour barrer la route aux Anglais est devenu le temple du rock anglo-saxon », « Madras pris pour le roi : récompensé par trois ans de Bastille ». Pas de point final.
 - "accroche" : une seule phrase de 12 à 25 mots, sans point final. Elle plante le décor directement dans le sujet, par un lieu ou une date — aucun préambule.
-- "corps" : 180 à 250 mots, en 4 ou 5 paragraphes séparés par une ligne vide. En dessous de 180 mots le récit est toujours trop maigre : c'est le signe qu'il manque des dates, des sommes ou des noms que le dossier contient pourtant.
+- "corps" : 180 à 250 mots, jamais plus de ${MAX_BODY_CHARS} caractères, en 4 ou 5 paragraphes séparés par une ligne vide. En dessous de 180 mots le récit est toujours trop maigre : c'est le signe qu'il manque des dates, des sommes ou des noms que le dossier contient pourtant.
 
 COMMENT RACONTER
 
@@ -382,10 +381,10 @@ function allongementPrompt(
   const n = compterMots(redaction.corps);
   const consigne =
     sens === 'resserrer'
-      ? `Ce corps fait ${n} mots (${redaction.corps.length} caractères). Il en faut entre 180 et 250, jamais plus de 250, en 4 ou 5 paragraphes séparés par une ligne vide.
+      ? `Ce corps fait ${n} mots (${redaction.corps.length} caractères). Il en faut entre 180 et 250, jamais plus de 250, et jamais plus de ${MAX_BODY_CHARS} caractères, en 4 ou 5 paragraphes séparés par une ligne vide.
 Resserre-le : retire les redites et les détails secondaires, sans rien ajouter. Garde le sujet, le titre, le ton, et toutes les dates, noms et chiffres essentiels.
 ${CONSIGNE_CITATIONS} Réponds en json.`
-      : `Ce corps fait ${n} mots (${redaction.corps.length} caractères). Il en faut entre 180 et 250, jamais plus de 250 : au moins ${MIN_BODY_CHARS} caractères, en 4 ou 5 paragraphes séparés par une ligne vide.
+      : `Ce corps fait ${n} mots (${redaction.corps.length} caractères). Il en faut entre 180 et 250, jamais plus de 250, et jamais plus de ${MAX_BODY_CHARS} caractères : au moins ${MIN_BODY_CHARS} caractères, en 4 ou 5 paragraphes séparés par une ligne vide.
 Étoffe-le à partir du dossier : les dates exactes, les noms, les sommes, les dimensions, les circonstances que le dossier donne sur ce même sujet et que le texte n'utilise pas encore. Garde le sujet, le titre et le ton. N'ajoute rien qui ne soit dans le dossier, pas de remplissage ni de phrase générale.
 ${CONSIGNE_CITATIONS}
 Si le dossier ne contient pas assez de matière sur ce sujet pour atteindre 180 mots sans inventer, renvoie trouve = false et explique pourquoi dans raison. Réponds en json.`;
@@ -431,6 +430,8 @@ async function allonger(
   if (!r?.trouve) return null;
   const corps = String(r.corps ?? '').trim();
   if (!corps) return null;
+  // L'allongement ne peut pas dépasser la minute. Un texte plus long est ignoré.
+  if (sens === 'allonger' && corps.length > MAX_BODY_CHARS) return null;
   return {
     ...r,
     titre: String(r.titre ?? '').trim() || redaction.titre,
@@ -847,7 +848,7 @@ ${problemes.map((p) => `- ${p}`).join('\n')}
 Corrige cette anecdote pour lever chacun de ces points, sans en créer de nouveaux :
 - une affirmation que le dossier ne soutient pas se supprime ou se reformule pour dire exactement ce que dit le dossier ; ne la remplace jamais par une autre affirmation non sourcée ;
 - chaque faute signalée se corrige ;
-- la forme reste celle demandée : titre, accroche, 180 à 250 mots en 4 ou 5 paragraphes séparés par une ligne vide.
+- la forme reste celle demandée : titre, accroche, 180 à 250 mots, jamais plus de ${MAX_BODY_CHARS} caractères, en 4 ou 5 paragraphes séparés par une ligne vide.
 Garde le même sujet et le même titre si rien ne l'interdit. ${CONSIGNE_CITATIONS}
 Si le dossier ne permet pas de corriger sans inventer, renvoie trouve = false et explique pourquoi dans raison. Réponds en json.`;
 }

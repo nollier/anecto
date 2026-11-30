@@ -22,6 +22,28 @@ const BON = {
   source_url: 'https://fr.wikipedia.org/wiki/Fort_Saint-Georges',
 };
 
+/** Quatre paragraphes, 200 mots, longueur exacte. Les espaces ajoutés ne comptent pas comme des mots. */
+function corpsDe(longueur: number): string {
+  const paragraphe = Array.from({ length: 50 }, () => 'mot').join(' ');
+  const corps = [paragraphe, paragraphe, paragraphe, paragraphe].join('\n\n');
+  const manque = longueur - corps.length;
+  if (manque < 0) throw new Error(`base ${corps.length} plus longue que ${longueur}`);
+  return corps.replace('mot mot', `mot${' '.repeat(manque)} mot`);
+}
+
+test('accepte un corps de 1 800 caractères et refuse 1 801', () => {
+  const pile = corpsDe(1800);
+  const trop = corpsDe(1801);
+  assert.equal(pile.length, 1800);
+  assert.equal(trop.length, 1801);
+  const ok = controlerRedaction({ ...BON, corps: pile });
+  assert.deepEqual(ok.problemes, []);
+  assert.equal(ok.ok, true);
+  const ko = controlerRedaction({ ...BON, corps: trop });
+  assert.equal(ko.ok, false);
+  assert.ok(ko.problemes.some((p) => p.includes('1801') && p.includes('1800')));
+});
+
 test('laisse passer une anecdote conforme', () => {
   const q = controlerRedaction(BON);
   assert.deepEqual(q.problemes, []);
