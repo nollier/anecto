@@ -22,6 +22,7 @@ import {
   messageErreur,
   periode,
 } from '../lib/communaute';
+import { notifierErreurSession, planifierAvisMagasin } from '../lib/avisMagasin';
 
 /**
  * Onglet Communauté : le vote en cours sur la prochaine fonctionnalité.
@@ -74,15 +75,19 @@ export default function CommunauteScreen() {
 
   async function voter() {
     if (!selection || envoi) return;
+    // Un changement de vote n'est pas un premier vote.
+    const premierVote = !campagne?.monChoix && !modification;
     setEnvoi(true);
     setErreur(null);
     const { error } = await supabase.rpc('voter', { p_option_id: selection });
     setEnvoi(false);
     if (error) {
+      notifierErreurSession();
       setErreur(messageErreur(error, "Ton vote n'est pas passé. Réessaie."));
       return;
     }
     setModification(false);
+    if (premierVote) planifierAvisMagasin();
     charger();
   }
 

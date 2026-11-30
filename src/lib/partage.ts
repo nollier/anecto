@@ -2,7 +2,7 @@ import { Alert, Platform, Share } from 'react-native';
 import * as Sharing from 'expo-sharing';
 import { Anecdote } from '../types';
 import { monCodeParrainage } from './parrainage';
-import { proposerAvisMagasin } from './avisMagasin';
+import { planifierAvisMagasin } from './avisMagasin';
 import { noter } from './mesure';
 import { t } from './textes';
 
@@ -83,10 +83,11 @@ export async function partagerAnecdote(anecdote: Anecdote): Promise<void> {
       // titre le sélecteur Android.
       { subject: `Anecto · ${titre}`, dialogTitle: 'Partager cette anecdote' }
     );
-    // Qui vient d'envoyer une anecdote à un proche l'a aimée : c'est l'un des
-    // deux moments où l'on propose de noter l'app. Sur Android, le système
-    // répond « partagé » même si le sélecteur a été refermé sans choix.
-    if (resultat.action === Share.sharedAction) proposerAvisMagasin();
+    // Qui vient d'envoyer une anecdote à un proche l'a aimée : on propose
+    // de noter l'app deux secondes après la fermeture de la feuille, pas
+    // dans le geste. Sur Android, le système répond « partagé » même si le
+    // sélecteur a été refermé sans choix.
+    if (resultat.action === Share.sharedAction) planifierAvisMagasin();
   } catch (erreur) {
     // Un partage abandonné n'est pas une erreur : la promesse se résout, on ne
     // passe ici que si le système a réellement échoué à ouvrir la feuille.
@@ -198,5 +199,5 @@ export async function partagerMessage(
 export async function partagerApresAdore(anecdote: Anecdote): Promise<void> {
   const code = await monCodeParrainage();
   const abouti = await partagerMessage(texteCourt(anecdote, code), 'adore', { anecdote_id: anecdote.id });
-  if (abouti) proposerAvisMagasin();
+  if (abouti) planifierAvisMagasin();
 }

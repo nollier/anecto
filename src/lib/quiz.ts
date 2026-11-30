@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './supabase';
+import { notifierErreurSession } from './avisMagasin';
 import { noter } from './mesure';
 import { t } from './textes';
 import { LIEN_APP_STORE, lienGooglePlay } from './partage';
@@ -52,6 +53,7 @@ export async function repondreQuiz(
   const ligne = (data as (ScoresQuiz & { juste: boolean })[] | null)?.[0];
   if (error || !ligne) {
     if (error) console.warn('Réponse au quiz non enregistrée', error.message);
+    notifierErreurSession();
     return null;
   }
   const scores: ScoresQuiz = {

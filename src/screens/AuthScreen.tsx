@@ -11,6 +11,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { supabase } from '../lib/supabase';
+import { alerteReseau } from '../lib/avisMagasin';
 
 // Connexion par code reçu par email, plutôt que par lien magique.
 //
@@ -76,7 +77,7 @@ export default function AuthScreen() {
     setLoading(false);
 
     if (error) {
-      Alert.alert('Envoi impossible', error.message);
+      alerteReseau('Envoi impossible', error.message);
       return;
     }
 

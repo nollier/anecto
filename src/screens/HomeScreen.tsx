@@ -9,7 +9,6 @@ import {
   Linking,
   RefreshControl,
   Platform,
-  Alert,
   NativeSyntheticEvent,
   NativeScrollEvent,
   LayoutChangeEvent,
@@ -35,6 +34,7 @@ import {
   texteDuTitre,
 } from '../lib/tailleLecture';
 import ReglageTaille, { useTailleLecture } from '../components/ReglageTaille';
+import { alerteReseau, notifierErreurSession, planifierAvisMagasin, signalerSerie } from '../lib/avisMagasin';
 import ImageAnecdote from '../components/ImageAnecdote';
 
 /** Les trois voisines les plus proches, en toutes lettres : « Ciboure, Urrugne et Guéthary ». */
@@ -205,6 +205,7 @@ export default function HomeScreen() {
     const { data, error } = await supabase.rpc('get_daily_anecdote');
     if (error) {
       console.error(error);
+      notifierErreurSession();
     }
 
     const dujour = (data as Anecdote | null) ?? null;
@@ -235,7 +236,11 @@ export default function HomeScreen() {
     // Après le marquage, jamais avant : c'est lui qui fait passer la série
     // de 2 à 3 le jour même, sans quoi l'écran afficherait le compte d'hier.
     const { data: mesures } = await supabase.rpc('mes_statistiques');
-    setStats((mesures as Statistiques[] | null)?.[0] ?? null);
+    const statsDuJour = (mesures as Statistiques[] | null)?.[0] ?? null;
+    setStats(statsDuJour);
+    // Seulement au passage de 5, deux secondes plus tard. Pas à chaque
+    // ouverture d'une série déjà haute.
+    if (statsDuJour) void signalerSerie(statsDuJour.serie);
 
     // Après l'anecdote du jour : celle qu'on vient de servir ne compte plus
     // dans ce qu'il reste à lire.
@@ -263,7 +268,7 @@ export default function HomeScreen() {
     try {
       await repondreVoisines(accepte);
     } catch (err) {
-      Alert.alert('Erreur', err instanceof Error ? err.message : "La réponse n'a pas été enregistrée.");
+      alerteReseau('Erreur', err instanceof Error ? err.message : "La réponse n'a pas été enregistrée.");
       return;
     }
     // Une voisine a peut-être déjà de quoi lire : on recharge tout de suite.
@@ -275,12 +280,15 @@ export default function HomeScreen() {
     if (!anecdote) return;
     const resultat = await repondreQuiz(anecdote, reponse);
     if (!resultat) {
-      Alert.alert(t('quiz.erreur'));
+      alerteReseau(t('quiz.erreur'));
       setQuiz({ phase: 'aucun' });
       return;
     }
     setQuiz({ phase: 'resultat', juste: resultat.juste, scores: resultat.scores });
     scrollRef.current?.scrollTo({ y: 0, animated: false });
+    // Après le résultat affiché, et seulement s'il est juste. Le délai est
+    // dans `planifierAvisMagasin`, pas dans le bouton Vrai / Faux.
+    if (resultat.juste) planifierAvisMagasin();
   }
 
   function passerLeQuiz() {
