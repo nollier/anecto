@@ -212,7 +212,7 @@ Pivots temporels : pour changer d'époque, utilise de courtes phrases de bascule
 
 Dernier paragraphe : ce qu'il en reste aujourd'hui. La dernière phrase est un fait, idéalement un lien avec aujourd'hui — jamais une conclusion générale, jamais une morale.
 
-Vocabulaire précis, jamais décoratif : termes techniques assumés, non vulgarisés (chenal, môle, pétardage, déblaiement, quadrilatère de granit, brevet de capitaine). On ne simplifie pas pour le lecteur.
+Vocabulaire précis, jamais décoratif : langage simple et vulgarisé, phrases courtes, compréhensible à 8 ans comme à 80. Tout terme technique inévitable (architecture, histoire, sciences) est expliqué en quelques mots dans la phrase. Pas d'infantilisation.
 
 Zéro affect, zéro jugement : jamais « incroyable », « fascinant », « étonnant », « tragique », « remarquable », « exceptionnel ». Le drame est dans les faits, pas dans les adjectifs. Le lecteur ressent, l'auteur n'impose rien.
 
