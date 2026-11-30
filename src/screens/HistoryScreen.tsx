@@ -107,19 +107,30 @@ export default function HistoryScreen() {
       const photos = new Map<string, PhotoAnecdote>();
       // Des centaines d'UUID dans une seule URL dépassent ce que PostgREST accepte.
       const TRANCHE = 80;
+      const colonnesCompletes =
+        'anecdote_id, url, largeur, hauteur, auteur, licence, url_source, texte_alternatif, statut, legende, type_vue';
+      const colonnesAvantLegende =
+        'anecdote_id, url, largeur, hauteur, auteur, licence, url_source, texte_alternatif, statut';
+      let colonnes = colonnesCompletes;
       let tableAbsente = false;
       for (let i = 0; i < ids.length && !tableAbsente; i += TRANCHE) {
         const { data: images, error: erreurImages } = await supabase
           .from('anecdote_images')
-          .select('anecdote_id, url, largeur, hauteur, auteur, licence, url_source, texte_alternatif, statut')
+          .select(colonnes)
           .eq('statut', 'publiee')
           .in('anecdote_id', ids.slice(i, i + TRANCHE));
+        if (erreurImages && colonnes === colonnesCompletes && /legende|type_vue/i.test(erreurImages.message ?? '')) {
+          // Migration de la légende pas encore appliquée : on relit sans elle.
+          colonnes = colonnesAvantLegende;
+          i -= TRANCHE;
+          continue;
+        }
         if (erreurImages) {
           tableAbsente = tableImagesAbsente(erreurImages.message ?? '');
           if (!tableAbsente) console.error(erreurImages);
           break;
         }
-        for (const ligne of (images ?? []) as (PhotoAnecdote & { anecdote_id: string })[]) {
+        for (const ligne of (images ?? []) as unknown as (PhotoAnecdote & { anecdote_id: string })[]) {
           const image = imagePubliee(ligne);
           if (image) photos.set(ligne.anecdote_id, image);
         }

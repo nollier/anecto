@@ -9,6 +9,7 @@ import {
   licenceAffichable,
   renduImage,
   tableImagesAbsente,
+  urlVignetteAutorisee,
   type PhotoAnecdote,
 } from './imageAnecdote.ts';
 
@@ -64,6 +65,8 @@ test('une image publiée réserve un cadre 3:2 et le crédit cliquable', () => {
   assert.equal(rendu.alt, 'La flèche tronquée, Bordeaux');
   assert.equal(rendu.urlSource, photo.url_source);
   assert.equal(rendu.credit, 'Photo : Jeanne Dupont, CC BY-SA 4.0, Wikimedia Commons');
+  assert.equal(rendu.legende, null);
+  assert.equal(rendu.urlSource.startsWith('https://commons.wikimedia.org/wiki/File:'), true);
 });
 
 test('une jointure ne garde que la ligne publiée et licenciée', () => {
@@ -81,6 +84,28 @@ test('une jointure ne garde que la ligne publiée et licenciée', () => {
     null,
   );
   assert.equal(renduImage({ image: { ...photo, texte_alternatif: '  ' } }), null);
+});
+
+test('la vignette peut venir de thumb.wikimedia.org, pas d’un autre hôte', () => {
+  assert.equal(urlVignetteAutorisee('https://thumb.wikimedia.org/a/ab/F.jpg/480px-F.jpg'), true);
+  assert.equal(urlVignetteAutorisee('https://upload.wikimedia.org/wikipedia/commons/a/ab/F.jpg'), true);
+  assert.equal(urlVignetteAutorisee('http://thumb.wikimedia.org/a/ab/F.jpg'), false);
+  assert.equal(urlVignetteAutorisee('https://thumb.wikimedia.org.evil.com/F.jpg'), false);
+  const rendu = renduImage({
+    image: {
+      ...photo,
+      url: 'https://thumb.wikimedia.org/a/ab/F.jpg/480px-F.jpg',
+      legende: ' Vue d’époque, 1910 ',
+    },
+  });
+  assert.equal(rendu?.url, 'https://thumb.wikimedia.org/a/ab/F.jpg/480px-F.jpg');
+  assert.equal(rendu?.legende, 'Vue d’époque, 1910');
+  assert.equal(rendu?.urlSource, photo.url_source);
+  assert.equal(renduImage({ image: { ...photo, statut: 'a_verifier' } }), null);
+  assert.equal(
+    renduImage({ image: { ...photo, url: 'https://commons.wikimedia.org/wiki/File:F.jpg' } }),
+    null,
+  );
 });
 
 test('avant la migration, l’absence de table n’est pas une panne d’historique', () => {

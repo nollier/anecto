@@ -1,18 +1,32 @@
 // Recherche d'une vignette Commons à partir du lieu de l'anecdote.
 //
-// D'abord Wikidata (propriété P18, l'image du monument), puis la recherche
-// Commons si P18 n'a rien donné d'utilisable. `fetch` est injecté pour les
-// tests. Aucun appel ici n'écrit en base.
+// D'abord Wikidata (propriété P18). La recherche se fait en français, avec
+// le libellé accentué suivi de « de [ville] », et l'entité retenue doit être
+// dans la ville (P131, ou des coordonnées proches). Un `wikidata_qid` déjà
+// connu passe avant cette recherche.
+//
+// Sans P18 utilisable, un fichier Commons n'est accepté que si son titre ou
+// sa description contient le monument et la ville, et si le titre ne désigne
+// pas autre chose. Sinon : rien. `fetch` est injecté pour les tests.
 
 import {
   LARGEURS,
+  coordonnees,
+  entiteDansLaVille,
   evaluerCandidat,
+  fichierCorrespond,
+  idsP131,
+  libelleAccentue,
+  libelleCorrespond,
   lirePageImage,
   nomsP18,
   normaliserLicence,
-  requetesLieu,
+  qidValide,
+  requeteLieu,
+  simplifier,
   texteAlternatif,
-  trierEntites,
+  titreHorsSujet,
+  type EntiteWikidata,
   type ImageProposee,
 } from './commons.ts';
 
@@ -32,6 +46,12 @@ export interface ContexteImage {
   ville: string;
   titre: string;
   monument: string | null;
+  /** Libellé français accentué, sans la ville. Sinon on le cherche dans `textes`. */
+  libelle?: string | null;
+  /** Q… facultatif. Prioritaire sur la recherche. */
+  wikidataQid?: string | null;
+  /** Titres de sources, accroche, corps : d'où sortir le libellé accentué. */
+  textes?: string[];
 }
 
 export async function proposerImage(
@@ -41,13 +61,32 @@ export async function proposerImage(
   const alt = texteAlternatif(ctx.ville, ctx.titre);
   if (!alt) return null;
 
+  const libelle =
+    ctx.libelle?.trim() ||
+    libelleAccentue(ctx.monument, [ctx.titre, ...(ctx.textes ?? [])].filter((t) => t?.trim())) ||
+    null;
+  const qid = qidValide(ctx.wikidataQid);
   const deja = new Set<string>();
-  const p18 = await enSilence(() => fichiersP18(ctx, fetchImpl));
-  const retenue = await premiereValable(p18, deja, alt, fetchImpl);
-  if (retenue) return retenue;
 
-  const recherche = await enSilence(() => fichiersCommons(ctx, fetchImpl));
-  return premiereValable(recherche, deja, alt, fetchImpl);
+  if (qid || libelle) {
+    const p18 = await enSilence(() => fichiersP18({ ville: ctx.ville, libelle, qid }, fetchImpl));
+    const retenue = await premiereValable(p18, deja, alt, fetchImpl, {
+      controleCommons: false,
+      libelle,
+      ville: ctx.ville,
+    });
+    if (retenue) return retenue;
+  }
+
+  // Sans libellé accentué, la recherche Commons partait du slug et ramenait
+  // un autre lieu. On ne propose rien.
+  if (!libelle) return null;
+  const recherche = await enSilence(() => fichiersCommons(libelle, ctx.ville, fetchImpl));
+  return premiereValable(recherche, deja, alt, fetchImpl, {
+    controleCommons: true,
+    libelle,
+    ville: ctx.ville,
+  });
 }
 
 async function enSilence(lire: () => Promise<string[]>): Promise<string[]> {
@@ -64,13 +103,14 @@ async function premiereValable(
   deja: Set<string>,
   alt: string,
   fetchImpl: typeof fetch,
+  opts: { controleCommons: boolean; libelle: string | null; ville: string },
 ): Promise<ImageProposee | null> {
   for (const nom of noms) {
     const cle = nom.toLowerCase();
     if (deja.has(cle)) continue;
     deja.add(cle);
     try {
-      const image = await meilleureVignette(nom, alt, fetchImpl);
+      const image = await meilleureVignette(nom, alt, fetchImpl, opts);
       if (image) return image;
     } catch (err) {
       console.error('image-anecdote', nom, err instanceof Error ? err.message : err);
@@ -79,51 +119,70 @@ async function premiereValable(
   return null;
 }
 
-async function fichiersP18(ctx: ContexteImage, fetchImpl: typeof fetch): Promise<string[]> {
-  const ids: string[] = [];
-  for (const recherche of requetesLieu(ctx)) {
-    const data = await appeler(fetchImpl, WIKIDATA, {
-      action: 'wbsearchentities',
-      search: recherche,
-      language: 'fr',
-      uselang: 'fr',
-      type: 'item',
-      limit: '4',
-    });
-    const entites = (data?.search ?? []) as { id: string; label?: string; description?: string }[];
-    for (const id of trierEntites(entites, ctx.ville)) {
-      if (!ids.includes(id)) ids.push(id);
-    }
-    if (ids.length >= 3) break;
+async function fichiersP18(
+  ctx: { ville: string; libelle: string | null; qid: string | null },
+  fetchImpl: typeof fetch,
+): Promise<string[]> {
+  if (ctx.qid) {
+    const entites = await lireEntites([ctx.qid], fetchImpl);
+    const entite = entites.get(ctx.qid);
+    const noms: string[] = [];
+    if (entite) for (const nom of nomsP18(entite)) ajouterFichier(noms, nom);
+    return noms.slice(0, MAX_FICHIERS);
   }
+  if (!ctx.libelle) return [];
+
+  const data = await appeler(fetchImpl, WIKIDATA, {
+    action: 'wbsearchentities',
+    search: requeteLieu(ctx.libelle, ctx.ville),
+    language: 'fr',
+    uselang: 'fr',
+    type: 'item',
+    limit: '8',
+  });
+  const trouvailles = (data?.search ?? []) as { id?: string; label?: string; description?: string }[];
+  const candidats = trouvailles.filter(
+    (e): e is { id: string; label?: string; description?: string } =>
+      !!e.id && libelleCorrespond(e.label ?? '', ctx.libelle!),
+  );
+  if (candidats.length === 0) return [];
+
+  const ville = await resoudreVille(ctx.ville, fetchImpl);
+  const ids = candidats.map((c) => c.id).slice(0, 4);
+  const entites = await lireEntites(ids, fetchImpl);
+  if (ville.qid && ville.entite) entites.set(ville.qid, ville.entite);
+  await completerParents(entites, fetchImpl);
 
   const noms: string[] = [];
-  for (const id of ids.slice(0, 3)) {
-    const data = await appeler(fetchImpl, WIKIDATA, {
-      action: 'wbgetentities',
-      ids: id,
-      props: 'claims',
-    });
-    const entite = data?.entities?.[id];
+  for (const id of ids) {
+    const entite = entites.get(id);
+    if (!entite) continue;
+    if (!entiteDansLaVille(entite, ville, entites)) continue;
     for (const nom of nomsP18(entite)) ajouterFichier(noms, nom);
-    if (noms.length >= MAX_FICHIERS) break;
+    // Un seul monument : on ne mélange pas son P18 avec celui du suivant.
+    if (noms.length > 0) break;
   }
   return noms.slice(0, MAX_FICHIERS);
 }
 
-async function fichiersCommons(ctx: ContexteImage, fetchImpl: typeof fetch): Promise<string[]> {
+async function fichiersCommons(
+  libelle: string,
+  ville: string,
+  fetchImpl: typeof fetch,
+): Promise<string[]> {
+  const data = await appeler(fetchImpl, COMMONS, {
+    action: 'query',
+    list: 'search',
+    srsearch: requeteLieu(libelle, ville),
+    srnamespace: '6',
+    srlimit: '8',
+  });
+  const pages = (data?.query?.search ?? []) as { title?: string }[];
   const noms: string[] = [];
-  for (const recherche of requetesLieu(ctx)) {
-    const data = await appeler(fetchImpl, COMMONS, {
-      action: 'query',
-      list: 'search',
-      srsearch: recherche,
-      srnamespace: '6',
-      srlimit: '5',
-    });
-    const pages = (data?.query?.search ?? []) as { title?: string }[];
-    for (const page of pages) ajouterFichier(noms, page.title ?? '');
-    if (noms.length >= MAX_FICHIERS) break;
+  for (const page of pages) {
+    const titre = page.title ?? '';
+    if (titreHorsSujet(titre, libelle)) continue;
+    ajouterFichier(noms, titre);
   }
   return noms.slice(0, MAX_FICHIERS);
 }
@@ -136,13 +195,14 @@ function ajouterFichier(noms: string[], brut: string) {
 }
 
 /**
- * 800 px d'abord. Trop lourd : 640, puis 480. Licence ou format refusé :
- * on ne réessaie pas plus petit, ça ne changerait rien.
+ * 480 px d'abord. Trop lourd : 400, puis 320. Licence refusée, ou fichier
+ * qui ne correspond pas au lieu : on ne réessaie pas plus petit.
  */
 async function meilleureVignette(
   nom: string,
   alt: string,
   fetchImpl: typeof fetch,
+  opts: { controleCommons: boolean; libelle: string | null; ville: string },
 ): Promise<ImageProposee | null> {
   for (const largeur of LARGEURS) {
     const data = await appeler(fetchImpl, COMMONS, {
@@ -155,12 +215,79 @@ async function meilleureVignette(
     });
     const page = lirePageImage(data);
     if (!page) continue;
+    const titre = page.titre || nom;
+    if (opts.controleCommons) {
+      if (!opts.libelle || !fichierCorrespond(titre, page.description, opts.libelle, opts.ville)) {
+        return null;
+      }
+    }
     if (!normaliserLicence(page.licenseShortName)) return null;
     const octets = await poids(page.thumburl, fetchImpl);
     const candidat = evaluerCandidat({ ...page, contentLength: octets }, alt);
     if (candidat) return candidat;
   }
   return null;
+}
+
+async function resoudreVille(
+  nom: string,
+  fetchImpl: typeof fetch,
+): Promise<{ nom: string; qid: string | null; coords: ReturnType<typeof coordonnees>; entite: EntiteWikidata | null }> {
+  const data = await appeler(fetchImpl, WIKIDATA, {
+    action: 'wbsearchentities',
+    search: nom,
+    language: 'fr',
+    uselang: 'fr',
+    type: 'item',
+    limit: '6',
+  });
+  const hits = (data?.search ?? []) as { id?: string; label?: string; description?: string }[];
+  const nomSimple = simplifier(nom.trim());
+  const exacts = hits.filter((h) => h.id && simplifier(h.label ?? '') === nomSimple);
+  exacts.sort((a, b) => rangVille(a.description) - rangVille(b.description));
+  const choisi = exacts[0];
+  if (!choisi?.id) return { nom, qid: null, coords: null, entite: null };
+  const entites = await lireEntites([choisi.id], fetchImpl);
+  const entite = entites.get(choisi.id) ?? null;
+  return { nom, qid: choisi.id, coords: entite ? coordonnees(entite) : null, entite };
+}
+
+function rangVille(description: string | undefined): number {
+  const d = simplifier(description ?? '');
+  if (/commune|ville|municipalite/.test(d)) return 0;
+  if (/france/.test(d)) return 1;
+  return 2;
+}
+
+async function completerParents(entites: Map<string, EntiteWikidata>, fetchImpl: typeof fetch) {
+  for (let profondeur = 0; profondeur < 4; profondeur++) {
+    const manquants: string[] = [];
+    for (const entite of entites.values()) {
+      for (const id of idsP131(entite)) {
+        if (!entites.has(id) && !manquants.includes(id)) manquants.push(id);
+      }
+    }
+    if (manquants.length === 0) return;
+    const suite = await lireEntites(manquants.slice(0, 40), fetchImpl);
+    for (const [id, entite] of suite) entites.set(id, entite);
+  }
+}
+
+async function lireEntites(ids: string[], fetchImpl: typeof fetch): Promise<Map<string, EntiteWikidata>> {
+  const map = new Map<string, EntiteWikidata>();
+  if (ids.length === 0) return map;
+  const data = await appeler(fetchImpl, WIKIDATA, {
+    action: 'wbgetentities',
+    ids: ids.join('|'),
+    props: 'claims|labels|descriptions',
+    languages: 'fr',
+  });
+  const entities = (data?.entities ?? {}) as Record<string, EntiteWikidata>;
+  for (const [id, entite] of Object.entries(entities)) {
+    if (!entite || entite.missing != null) continue;
+    map.set(id, { ...entite, id });
+  }
+  return map;
 }
 
 async function poids(url: string, fetchImpl: typeof fetch): Promise<number | null> {

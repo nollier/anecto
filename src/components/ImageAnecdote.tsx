@@ -38,6 +38,7 @@ export default function ImageAnecdote({ anecdote }: { anecdote: Anecdote }) {
           />
         )}
       </View>
+      {rendu.legende ? <Text style={styles.legende}>{rendu.legende}</Text> : null}
       <Text
         style={styles.credit}
         accessibilityRole="link"
@@ -69,6 +70,12 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   secoursTexte: { fontSize: 15, color: '#666' },
+  legende: {
+    marginTop: 8,
+    fontSize: 14,
+    lineHeight: 20,
+    color: '#666',
+  },
   credit: {
     marginTop: 8,
     paddingVertical: 6,

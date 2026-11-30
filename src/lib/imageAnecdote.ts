@@ -41,9 +41,41 @@ export interface RenduImage {
   url: string;
   alt: string;
   credit: string;
+  /** Page du fichier sur Commons (`commons.wikimedia.org/wiki/File:…`). */
   urlSource: string;
+  /** Légende humaine, ou null. On n'en fabrique pas une à partir de `type_vue`. */
+  legende: string | null;
   /** Largeur / hauteur du cadre, pas celles du fichier. */
   ratio: number;
+}
+
+const HOTES_VIGNETTE = new Set(['upload.wikimedia.org', 'thumb.wikimedia.org']);
+
+/**
+ * Vignette Wikimedia : https, hôte exact. Même règle que
+ * `urlVignetteAutorisee` dans la fonction image-anecdote.
+ */
+export function urlVignetteAutorisee(url: string): boolean {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'https:') return false;
+    if (u.username || u.password) return false;
+    if (u.port && u.port !== '443') return false;
+    return HOTES_VIGNETTE.has(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function pageFichier(url: string): boolean {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== 'https:') return false;
+    if (u.username || u.password) return false;
+    return u.hostname === 'commons.wikimedia.org' && u.pathname.startsWith('/wiki/File:');
+  } catch {
+    return false;
+  }
 }
 
 export function licenceAffichable(licence: string | null | undefined): boolean {
@@ -53,14 +85,6 @@ export function licenceAffichable(licence: string | null | undefined): boolean {
 /** « Photo : Jeanne Dupont, CC BY-SA 4.0, Wikimedia Commons » */
 export function formaterCredit(auteur: string, licence: string): string {
   return `Photo : ${auteur}, ${licence}, Wikimedia Commons`;
-}
-
-function httpsCommons(url: string): boolean {
-  return url.startsWith('https://upload.wikimedia.org/wikipedia/commons/');
-}
-
-function pageFichier(url: string): boolean {
-  return url.startsWith('https://commons.wikimedia.org/wiki/File:');
 }
 
 /**
@@ -74,7 +98,7 @@ export function imagePubliee(
   if (!ligne || ligne.statut !== 'publiee') return null;
   if (!licenceAffichable(ligne.licence)) return null;
   if (!ligne.auteur.trim() || !ligne.texte_alternatif.trim()) return null;
-  if (!httpsCommons(ligne.url) || !pageFichier(ligne.url_source)) return null;
+  if (!urlVignetteAutorisee(ligne.url) || !pageFichier(ligne.url_source)) return null;
   if (!(ligne.largeur > 0) || !(ligne.hauteur > 0)) return null;
   return ligne;
 }
@@ -88,11 +112,13 @@ export function renduImage(anecdote: {
 }): RenduImage | null {
   const image = imagePubliee(anecdote.image);
   if (!image) return null;
+  const legende = image.legende?.trim() || null;
   return {
     url: image.url,
     alt: image.texte_alternatif.trim(),
     credit: formaterCredit(image.auteur.trim(), image.licence),
     urlSource: image.url_source,
+    legende,
     ratio: RATIO_CADRE,
   };
 }

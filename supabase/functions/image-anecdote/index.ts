@@ -1,14 +1,17 @@
 // Propose une image Wikimedia Commons pour une anecdote.
 //
 // Même garde que `monuments` : secret admin, une anecdote à la fois, rien
-// n'est publié. `enregistrer: true` pose une ligne `proposee`. L'app ne la
-// montre pas tant qu'un humain ne l'a pas passée à `publiee`.
+// n'est publié. `enregistrer: true` pose une ligne `proposee` ou, si le
+// crédit Commons est inexploitable, `a_verifier`. L'app ne montre la ligne
+// que lorsqu'un humain l'a passée à `publiee`.
 //
-// Pas de cron. Ne pas déployer cette fonction tant que la migration
-// `20261130170000_image_facultative` n'est pas appliquée.
+// Pas de cron. Ne pas déployer cette fonction tant que les migrations
+// `20261130170000_image_facultative` et
+// `20261130193000_image_correspondance_lieu` ne sont pas appliquées.
 
 import { createClient } from 'npm:@supabase/supabase-js@^2';
 import { corsHeaders, fail, json } from './http.ts';
+import { statutAEnregistrer } from './commons.ts';
 import { proposerImage, type ContexteImage } from './recherche.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -21,8 +24,12 @@ interface Anecdote {
   id: string;
   city: string;
   title: string;
+  hook: string | null;
+  body: string;
   monument: string | null;
   status: string;
+  sources: unknown;
+  wikidata_qid: string | null;
 }
 
 Deno.serve(async (req) => {
@@ -45,7 +52,7 @@ Deno.serve(async (req) => {
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
   const { data, error } = await supabase
     .from('anecdotes')
-    .select('id, city, title, monument, status')
+    .select('id, city, title, hook, body, monument, status, sources, wikidata_qid')
     .eq('id', anecdoteId)
     .maybeSingle();
   if (error) return fail(`Lecture de l'anecdote : ${error.message}`, 500);
@@ -57,6 +64,8 @@ Deno.serve(async (req) => {
     ville: anecdote.city,
     titre: anecdote.title,
     monument: anecdote.monument,
+    wikidataQid: anecdote.wikidata_qid,
+    textes: textesDuLieu(anecdote),
   };
 
   let proposition;
@@ -74,7 +83,7 @@ Deno.serve(async (req) => {
 
   const { data: existant, error: lecture } = await supabase
     .from('anecdote_images')
-    .select('statut')
+    .select('statut, url, legende, type_vue')
     .eq('anecdote_id', anecdote.id)
     .maybeSingle();
   if (lecture) return fail(`Lecture de l'image : ${lecture.message}`, 500);
@@ -88,6 +97,17 @@ Deno.serve(async (req) => {
     });
   }
 
+  // Même fichier : on garde la légende qu'un humain a écrite. Un autre
+  // fichier repart de `inconnu`, sans qu'on invente « vue d'époque ».
+  const memeFichier = existant?.url === proposition.url;
+  const typeVue =
+    memeFichier &&
+    (existant?.type_vue === 'epoque' || existant?.type_vue === 'actuel' || existant?.type_vue === 'inconnu')
+      ? existant.type_vue
+      : 'inconnu';
+  const legende = memeFichier ? (existant?.legende ?? null) : null;
+  const statut = statutAEnregistrer(proposition.statut);
+
   const { error: ecriture } = await supabase.from('anecdote_images').upsert(
     {
       anecdote_id: anecdote.id,
@@ -98,12 +118,33 @@ Deno.serve(async (req) => {
       licence: proposition.licence,
       url_source: proposition.url_source,
       texte_alternatif: proposition.texte_alternatif,
-      statut: 'proposee',
+      statut,
+      legende,
+      type_vue: typeVue,
       updated_at: new Date().toISOString(),
     },
     { onConflict: 'anecdote_id' },
   );
   if (ecriture) return fail(`Enregistrement : ${ecriture.message}`, 500);
 
-  return json({ ville: anecdote.city, anecdoteId, proposition, enregistree: true });
+  return json({
+    ville: anecdote.city,
+    anecdoteId,
+    proposition: { ...proposition, statut, legende, type_vue: typeVue },
+    enregistree: true,
+  });
 });
+
+function textesDuLieu(anecdote: Anecdote): string[] {
+  const titres: string[] = [];
+  if (Array.isArray(anecdote.sources)) {
+    for (const source of anecdote.sources) {
+      if (source && typeof source === 'object' && typeof (source as { titre?: unknown }).titre === 'string') {
+        titres.push((source as { titre: string }).titre);
+      }
+    }
+  }
+  if (anecdote.hook) titres.push(anecdote.hook);
+  if (anecdote.body) titres.push(anecdote.body.slice(0, 2000));
+  return titres;
+}

@@ -52,7 +52,8 @@ verify_jwt = false
 verify_jwt = false
 
 # Propose une image Commons pour une anecdote. Pas de cron : appel manuel,
-# secret admin. Ne pas déployer avant la migration 20261130170000.
+# secret admin. Ne pas déployer avant les migrations 20261130170000 et
+# 20261130193000. La fonction ne passe jamais une image à `publiee`.
 [functions.image-anecdote]
 verify_jwt = false
 
