@@ -11,6 +11,7 @@ import {
 import { useFocusEffect, useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { supabase } from '../lib/supabase';
 import { Anecdote, HistoryEntry, Statistiques } from '../types';
+import { imagePubliee, tableImagesAbsente, type PhotoAnecdote } from '../lib/imageAnecdote';
 
 /** Forme renvoyée par la jointure : Supabase imbrique l'anecdote sous une clé. */
 interface HistoryRow {
@@ -100,7 +101,37 @@ export default function HistoryScreen() {
     if (error) {
       console.error(error);
     } else if (data) {
-      setEntries(data.map((row) => ({ ...row, anecdote: row.anecdote ?? undefined })));
+      // L'image n'est pas dans la ligne d'anecdote. Avant la migration, cette
+      // lecture échoue : on garde l'historique tel quel, sans photo.
+      const ids = data.map((row) => row.anecdote_id);
+      const photos = new Map<string, PhotoAnecdote>();
+      // Des centaines d'UUID dans une seule URL dépassent ce que PostgREST accepte.
+      const TRANCHE = 80;
+      let tableAbsente = false;
+      for (let i = 0; i < ids.length && !tableAbsente; i += TRANCHE) {
+        const { data: images, error: erreurImages } = await supabase
+          .from('anecdote_images')
+          .select('anecdote_id, url, largeur, hauteur, auteur, licence, url_source, texte_alternatif, statut')
+          .eq('statut', 'publiee')
+          .in('anecdote_id', ids.slice(i, i + TRANCHE));
+        if (erreurImages) {
+          tableAbsente = tableImagesAbsente(erreurImages.message ?? '');
+          if (!tableAbsente) console.error(erreurImages);
+          break;
+        }
+        for (const ligne of (images ?? []) as (PhotoAnecdote & { anecdote_id: string })[]) {
+          const image = imagePubliee(ligne);
+          if (image) photos.set(ligne.anecdote_id, image);
+        }
+      }
+      setEntries(
+        data.map((row) => ({
+          ...row,
+          anecdote: row.anecdote
+            ? { ...row.anecdote, image: photos.get(row.anecdote_id) ?? null }
+            : undefined,
+        })),
+      );
     }
 
     const { data: mesures } = await supabase.rpc('mes_statistiques');

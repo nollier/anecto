@@ -35,6 +35,7 @@ import {
   texteDuTitre,
 } from '../lib/tailleLecture';
 import ReglageTaille, { useTailleLecture } from '../components/ReglageTaille';
+import ImageAnecdote from '../components/ImageAnecdote';
 
 /** Les trois voisines les plus proches, en toutes lettres : « Ciboure, Urrugne et Guéthary ». */
 function nommerVoisines(v: Voisinage): string {
@@ -443,6 +444,10 @@ export default function HomeScreen() {
         📖 Anecdote du jour · {anecdote.city}
         {anecdote.period ? ` · ${anecdote.period}` : ''}
       </Text>
+      {/* Au-dessus du titre, et seulement s'il y a une photo publiée.
+          Pendant le quiz le fragment entier est masqué : l'image ne donne
+          pas la réponse. */}
+      <ImageAnecdote key={anecdote.id} anecdote={anecdote} />
       {/* L'accroche porte le titre à l'écran. `title` reste l'étiquette courte
           de la notification — les anecdotes générées avant l'accroche n'en ont
           pas, d'où le repli. Les deux suivent le même palier. */}

@@ -51,6 +51,11 @@ verify_jwt = false
 [functions.annonce-vote]
 verify_jwt = false
 
+# Propose une image Commons pour une anecdote. Pas de cron : appel manuel,
+# secret admin. Ne pas déployer avant la migration 20261130170000.
+[functions.image-anecdote]
+verify_jwt = false
+
 # Lien de désinscription des emails : ouvert depuis une boîte mail, sans
 # session. Protégé par un jeton HMAC propre à chaque compte.
 [functions.desinscription-annonces]

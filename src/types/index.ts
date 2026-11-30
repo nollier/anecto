@@ -1,5 +1,17 @@
 export type FeedbackType = 'adore' | 'incomplete' | 'propose';
 
+/** Photo facultative d'une anecdote. Seul le statut `publiee` est montré. */
+export interface PhotoAnecdote {
+  url: string;
+  largeur: number;
+  hauteur: number;
+  auteur: string;
+  licence: string;
+  url_source: string;
+  texte_alternatif: string;
+  statut: 'proposee' | 'publiee' | 'rejetee';
+}
+
 /** Une ligne de suggestion renvoyée par l'autocomplétion Google Places. */
 export interface CitySuggestion {
   placeId: string;
@@ -70,6 +82,11 @@ export interface Anecdote {
   /** « Vrai ou faux ? » montré avant le texte. Nul : pas de quiz. */
   quiz_affirmation?: string | null;
   quiz_reponse?: boolean | null;
+  /**
+   * Image publiée, ou null. Absente tant que la migration n'est pas appliquée
+   * ou qu'aucune photo n'a été retenue : l'écran n'affiche alors rien de plus.
+   */
+  image?: PhotoAnecdote | null;
 }
 
 /** Scores du quiz, calculés en base depuis `quiz_reponses`. */
