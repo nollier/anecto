@@ -52,6 +52,17 @@
           "icon": "./assets/android-icon-monochrome.png",
           "color": "#C7643F"
         }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableProguardInReleaseBuilds": true,
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "extraProguardRules": "# expo-notifications@0.32.17 sérialise NotificationRequest, NotificationContent, NotificationCategory et les déclencheurs via ObjectOutputStream (SharedPreferences). Le module livre déjà « -keep class expo.modules.notifications.** {*;} » dans android/proguard-rules.pro, mais android/build.gradle ne déclare pas consumerProguardFiles : la règle n'est appliquée qu'à partir d'expo-notifications 56.0.11. Sans elle, R8 renomme ces classes et la relecture échoue.\n-keep class expo.modules.notifications.** {*;}\n# Pas d'autre keep. react-native-reanimated, react-native-gesture-handler et react-native-svg ne sont pas des dépendances. react-native-screens, datetimepicker, view-shot et async-storage ne font pas de réflexion sur leurs propres classes ; les NativeModules restent couverts par les règles consumer de React Native. @supabase/supabase-js est du JavaScript ; OkHttp est celui de React Native, déjà couvert par ses règles consumer — un keep okhttp3.** ferait baisser le taux d'obscurcissement mesuré par Play. WindowUtilKt (edge-to-edge) est déjà dans les règles consumer du paquet expo (54.0.36)."
+          }
+        }
       ]
     ],
     "extra": {

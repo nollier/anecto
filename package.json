@@ -12,6 +12,7 @@
     "@supabase/supabase-js": "^2.112.3",
     "expo": "54.0.36",
     "expo-application": "~7.0.8",
+    "expo-build-properties": "~1.0.10",
     "expo-constants": "18.0.13",
     "expo-dev-client": "~6.0.21",
     "expo-device": "8.0.10",
@@ -37,7 +38,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "test": "node --experimental-strip-types --test 'supabase/functions/**/*.test.ts'"
+    "test": "node --experimental-strip-types --test 'supabase/functions/**/*.test.ts' scripts/android-r8.test.mjs"
   },
   "private": true
 }

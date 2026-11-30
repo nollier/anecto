@@ -482,6 +482,55 @@ en arrière-plan et s'applique au lancement d'après.
 
 Ce qui **exige** un vrai build : tout ce qui est natif — `app.json`, icônes,
 permissions, plugins, ajout d'une dépendance à code natif, changement de SDK.
+L'activation de R8 (ci-dessous) en fait partie : un `eas update` ne change
+pas le binaire déjà installé.
+
+### R8 — obscurcissement des builds release Android
+
+Play Console mesure l'obscurcissement du code DEX et demande au moins 25 %.
+Sans R8, le binaire reste autour de 1 %. Les builds **release** Android
+activent donc R8 via `expo-build-properties` :
+
+- `enableMinifyInReleaseBuilds` — clé lue par le plugin 1.0.10 (SDK 54). Elle
+  écrit `android.enableMinifyInReleaseBuilds=true` dans `gradle.properties`,
+  et le gabarit Expo s'en sert pour `minifyEnabled` du type `release`.
+- `enableProguardInReleaseBuilds` — alias déprécié, encore accepté par cette
+  version du plugin. Il ne suffit pas à lui seul dans la config suivie : la
+  clé qui compte est `enableMinifyInReleaseBuilds`.
+- `enableShrinkResourcesInReleaseBuilds` — retire les ressources Android
+  non référencées. À n'utiliser qu'avec la minification, ce que le plugin
+  vérifie.
+
+La seule règle keep ajoutée concerne `expo-notifications@0.32.17` : le
+module sérialise ses modèles de notification en Java, livre la règle
+`-keep class expo.modules.notifications.** {*;}`, mais ne la branche pas
+(`consumerProguardFiles` n'arrive qu'avec expo-notifications 56). Les autres
+bibliothèques natives du projet sont déjà couvertes par leurs règles
+consumer, ou n'ont pas de code appelé par réflexion. `react-native-reanimated`,
+`react-native-gesture-handler` et `react-native-svg` ne sont pas installés.
+`@supabase/supabase-js` est du JavaScript ; OkHttp est celui de React Native.
+
+C'est un changement natif. Il faut un nouveau build de magasin, pas un
+`eas update`, puis un passage sur un vrai appareil avant soumission :
+lancement, connexion par code, notifications, quiz, partage. R8 peut casser
+un appel par réflexion qui passe très bien en debug.
+
+#### Fichier de déobfuscation (mapping)
+
+EAS n'envoie pas un `mapping.txt` séparé à Play Console.
+
+Le profil `production` produit un Android App Bundle. Avec Android Gradle
+Plugin 4.1 ou plus récent (c'est le cas du SDK 54), R8 range le mapping dans
+le bundle, sous
+`BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map`. Play le
+prend automatiquement quand l'AAB est déposé, que ce soit par `eas submit`
+ou à la main. Rien d'autre à uploader pour la version production.
+
+Le profil `preview` produit un APK. Play ne lit pas de mapping dans un APK.
+Si un APK release est publié, il faut déposer soi-même
+`android/app/build/outputs/mapping/release/mapping.txt` (généré par ce
+build-là, pas par un autre) dans l'explorateur d'app bundles : onglet
+Téléchargements, section Composants. EAS ne fait pas cet envoi.
 
 `runtimeVersion` suit la politique `fingerprint` : Expo calcule une empreinte
 du projet natif et n'envoie une mise à jour qu'aux binaires dont l'empreinte
