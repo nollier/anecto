@@ -6,8 +6,9 @@
 //
 // La seconde est celle qui coûte des lecteurs. Un profil qui épuise sa ville
 // tombe sur « Rien à lire aujourd'hui », et ne revient pas le lendemain.
-// Signalé trois anecdotes à l'avance, il reste le temps d'en produire — ce
-// que le réassort de 5 h fait tout seul (`reassortir_stock_bas`).
+// Signalé trois anecdotes à l'avance, il reste le temps d'en produire — le
+// réassort de 5 h ouvre le déclenchement, puis le complète dans la journée
+// jusqu'à dix anecdotes validées.
 //
 // Une troisième question depuis le 30 septembre : la production a-t-elle
 // fait son travail ? Demandé, obtenu, publiable, et pourquoi le reste a été
@@ -80,6 +81,16 @@ interface Lot {
   epuisee?: boolean;
 }
 
+interface Declenchement {
+  ville: string;
+  origine: string;
+  statut: string;
+  validees: number;
+  demandees: number;
+  tentatives: number;
+  motif: string | null;
+}
+
 interface Controle {
   lots: Lot[];
   /** Villes que le réassort laisse en paix, et le jour où il les retentera. */
@@ -87,6 +98,8 @@ interface Controle {
   corrigees: number;
   abandonnees: Array<{ ville: string; titre: string; motif: string }>;
   en_correction: number;
+  /** Déclenchements ouverts, et plafonds atteints dans les sept jours. */
+  declenchements?: Declenchement[];
 }
 
 interface Suivi {
@@ -324,6 +337,17 @@ function corps(r: Rapport, c: Controle | null, s: Suivi | null, solde: Solde | n
     for (const e of c.epuisees ?? []) {
       lignes.push(`  ∅ ${e.ville} épuisée : réassort en pause jusqu'au ${jourLisible(e.reprise)}, voisines si le lecteur accepte.`);
     }
+    for (const d of c.declenchements ?? []) {
+      if (d.statut === 'abandonne') {
+        lignes.push(
+          `  ✗ ${d.ville} : plafond de réassort (${d.validees} validées sur 10, ${d.demandees} demandées, ${d.tentatives} tentatives).`
+        );
+      } else if (d.statut === 'ouvert') {
+        lignes.push(
+          `  … ${d.ville} : réassort ouvert, ${d.validees} validées, ${d.tentatives} ${accord(d.tentatives, 'tentative', 'tentatives')}.`
+        );
+      }
+    }
   }
 
   if (suivi.relire.length > 0) {
@@ -425,9 +449,14 @@ function corps(r: Rapport, c: Controle | null, s: Suivi | null, solde: Solde | n
   </div>`
       : '';
 
+  const declenchements = c?.declenchements ?? [];
   const production = c
     ? `<div style="background:#f7f7f7;border-left:3px solid ${
-        c.lots.some((l) => etat(l) === '⚠') || c.abandonnees.length > 0 ? '#b3402f' : '#3f8f4f'
+        c.lots.some((l) => etat(l) === '⚠') ||
+        c.abandonnees.length > 0 ||
+        declenchements.some((d) => d.statut === 'abandonne')
+          ? '#b3402f'
+          : '#3f8f4f'
       };padding:16px 18px;margin:24px 0">
     <div style="font-size:13px;font-weight:700;color:#444;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:10px">Contrôle production (24 h)</div>
     ${
@@ -462,6 +491,23 @@ function corps(r: Rapport, c: Controle | null, s: Suivi | null, solde: Solde | n
           `<div style="font-size:13px;color:#666;margin-top:6px">∅ <strong>${echapper(
             e.ville
           )}</strong> épuisée : réassort en pause jusqu'au ${jourLisible(e.reprise)}, voisines si le lecteur accepte.</div>`
+      )
+      .join('')}
+    ${declenchements
+      .map((d) =>
+        d.statut === 'abandonne'
+          ? `<div style="font-size:13px;color:#b3402f;margin-top:6px">✗ <strong>${echapper(
+              d.ville
+            )}</strong> : plafond de réassort (${d.validees} validées sur 10, ${d.demandees} demandées, ${d.tentatives} tentatives).</div>`
+          : d.statut === 'ouvert'
+            ? `<div style="font-size:13px;color:#666;margin-top:6px">… <strong>${echapper(
+                d.ville
+              )}</strong> : réassort ouvert, ${d.validees} validées, ${d.tentatives} ${accord(
+                d.tentatives,
+                'tentative',
+                'tentatives'
+              )}.</div>`
+            : ''
       )
       .join('')}
   </div>`
