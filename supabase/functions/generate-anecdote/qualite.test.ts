@@ -5,13 +5,21 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { controlerRedaction, couperAuFormat, horsCitations, neutraliserAffects, phrases } from './qualite.ts';
 
-/** Un paragraphe de 80 mots, sans rien de ce que les règles interdisent. */
-const PARAGRAPHE = Array.from({ length: 16 }, (_, i) => `Le môle numéro ${i} reçoit`).join(' ') + '.';
+/** Un paragraphe de 50 mots, sans rien de ce que les règles interdisent. Quatre font 200 mots. */
+const PARAGRAPHE = Array.from({ length: 10 }, (_, i) => `Le môle numéro ${i} reçoit`).join(' ') + '.';
 
 const BON = {
   titre: 'Le fort bâti contre les Anglais devient le temple du rock',
   accroche: 'Le 21 septembre 1746, un Malouin hisse le pavillon fleurdelisé sur le fort Saint-Georges de Madras',
   corps: [PARAGRAPHE, PARAGRAPHE, PARAGRAPHE, PARAGRAPHE].join('\n\n'),
+  sources: [
+    {
+      url: 'https://fr.wikipedia.org/wiki/Fort_Saint-Georges',
+      titre: 'Fort Saint-Georges',
+      editeur: 'Wikipédia',
+    },
+  ],
+  source_url: 'https://fr.wikipedia.org/wiki/Fort_Saint-Georges',
 };
 
 test('laisse passer une anecdote conforme', () => {
@@ -73,6 +81,34 @@ test('ne touche ni aux citations ni aux labels officiels', () => {
   assert.equal(neutraliserAffects(texte), texte);
 });
 
+test('rejette une anecdote sans source vérifiable', () => {
+  const vide = controlerRedaction({ ...BON, sources: [], source_url: BON.source_url });
+  assert.equal(vide.ok, false);
+  assert.ok(vide.problemes.some((p) => p.includes('sources vide')));
+
+  const sansUrl = controlerRedaction({ ...BON, source_url: undefined });
+  assert.equal(sansUrl.ok, false);
+  assert.ok(sansUrl.problemes.some((p) => p.includes('source_url absente ou invalide')));
+
+  const invalide = controlerRedaction({ ...BON, source_url: 'pas une url' });
+  assert.equal(invalide.ok, false);
+  assert.ok(invalide.problemes.some((p) => p.includes('source_url absente ou invalide')));
+});
+
+test('accepte de zéro à trois citations, pas davantage', () => {
+  assert.equal(controlerRedaction({ ...BON, citations: [] }).ok, true);
+  assert.equal(
+    controlerRedaction({ ...BON, citations: ['a', 'b', 'c'].map((c) => c.repeat(40)) }).ok,
+    true
+  );
+  const trop = controlerRedaction({
+    ...BON,
+    citations: ['a', 'b', 'c', 'd'].map((c) => c.repeat(40)),
+  });
+  assert.equal(trop.ok, false);
+  assert.ok(trop.problemes.some((p) => p.includes('maximum 3')));
+});
+
 test('un label officiel n’est pas un adjectif d’affect', () => {
   const corps = BON.corps.replace('Le môle numéro 0', 'Le site patrimonial remarquable numéro 0');
   assert.deepEqual(controlerRedaction({ ...BON, corps }).problemes, []);
@@ -91,13 +127,13 @@ const mot = (n: number) => Array.from({ length: n }, () => 'mot').join(' ');
 test('coupe les phrases sans date du milieu, garde l’attaque, la chute et les dates', () => {
   const attaque = `En 1758, les Anglais débarquent. ${mot(60)}.`;
   const milieu = (k: number) =>
-    `Puis vint la guerre, en ${1800 + k}. Le guet compte ${k + 20} chiens. ${mot(40)}. ${mot(35)}.`;
+    `Puis vint la guerre, en ${1800 + k}. Le guet compte ${k + 20} chiens. Suite ${mot(39)}. Suite ${mot(34)}.`;
   const chute = `Aujourd'hui, une rue porte leur nom depuis 1902. ${mot(50)}.`;
   const corps = [attaque, milieu(1), milieu(2), milieu(3), chute].join('\n\n');
-  const coupe = couperAuFormat(corps, 400)!;
+  const coupe = couperAuFormat(corps, 250)!;
   assert.ok(coupe);
   const n = coupe.split(/\s+/).length;
-  assert.ok(n <= 400 && n >= 220, `${n} mots`);
+  assert.ok(n <= 250 && n >= 180, `${n} mots`);
   const [p1, , , , p5] = coupe.split('\n\n');
   assert.equal(p1, attaque);
   assert.equal(p5, chute);
@@ -108,7 +144,7 @@ test('coupe les phrases sans date du milieu, garde l’attaque, la chute et les 
 });
 
 test('ne touche pas un corps déjà au format', () => {
-  const corps = [mot(80), mot(80), mot(80), mot(80)].join('\n\n');
+  const corps = [mot(50), mot(50), mot(50), mot(50)].join('\n\n');
   assert.equal(couperAuFormat(corps), corps);
 });
 

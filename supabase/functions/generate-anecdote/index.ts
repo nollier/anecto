@@ -15,8 +15,10 @@
 //   4. vérification — un second appel DeepSeek relit l'anecdote face à
 //                     l'extrait et rend un verdict.
 //
-// Une anecdote dont les citations sont introuvables est rejetée : c'est le
-// signe que le modèle a inventé. Ce qui survit reste malgré tout en `draft`,
+// Une citation fournie et introuvable est rejetée : c'est le signe que le
+// modèle a inventé. Zéro citation est admis. Une anecdote sans source
+// vérifiable (sources vide, source_url absente ou invalide) ne l'est pas.
+// Ce qui survit reste malgré tout en `draft`,
 // parce qu'un extrait Wikipédia n'est pas une validation éditoriale.
 //
 // Publiable = verdict `confirme`, confiance `haute`, aucune faute relevée par
@@ -89,22 +91,12 @@ const REDACTIONS_SIMULTANEES = 2;
 const client = () => createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 type Db = ReturnType<typeof client>;
 
-// Un récit de 240 à 400 mots, pas un paragraphe. Le plancher est là pour
-// refuser un texte court : le modèle, faute de matière, a tendance à rendre
-// trois phrases plutôt qu'à répondre trouve = false.
-//
-// 1700 et non 1200 : au plancher précédent, le modèle rendait systématiquement
-// 1200 à 1500 caractères — il vise le minimum, il ne le dépasse pas. Les
-// anecdotes qu'on veut pour modèle en font 1800 à 2100, et c'est cette
-// longueur-là qui laisse la place aux dates, aux sommes et aux noms qui font
-// qu'on retient quelque chose.
-//
-// 1300 depuis le 2 octobre : à 1700, Arcachon et Lille ne sortaient plus
-// rien. Leurs articles de monuments font 1 400 à 2 000 caractères, trop peu
-// pour 320 mots sans broder, et l'allongement renonçait à juste titre. Mieux
-// vaut un récit de 250 mots tenu qu'une ville à sec.
-const MIN_BODY_CHARS = 1300;
-const MAX_BODY_CHARS = 3800; // la table plafonne à 4000
+// Une minute de lecture : 180 à 250 mots, pas un paragraphe. Le plancher en
+// caractères refuse trois phrases ; il reste assez bas pour qu'un récit de
+// 180 mots aux mots courts ne soit pas écarté. Le plafond reste sous les
+// 4000 caractères de la table : les anecdotes déjà en base ne sont pas reprises.
+const MIN_BODY_CHARS = 900;
+const MAX_BODY_CHARS = 2300;
 const MAX_ACCROCHE_CHARS = 180;
 
 // Enveloppes de dossier, par origine : sans réservation, Wikipédia remplirait
@@ -187,6 +179,15 @@ const SUJETS: Record<Axe, string> = {
     "Le dossier porte sur des gens, et c'est d'eux qu'il faut parler. Ce qui fait un bon sujet : un épisode daté de la vie de quelqu'un, un métier qu'on ne fait plus, une décision qui a coûté cher, une rencontre, une œuvre et ce qu'elle est devenue, ce qui porte encore son nom dans la ville. Une biographie n'est pas une anecdote : ne déroule pas une vie de la naissance à la mort, prends un épisode et raconte-le. Pas de palmarès, pas de liste d'œuvres, pas de généralité géographique, pas de guide touristique, pas de démographie.\n\nL'épisode que tu racontes doit se passer dans la ville demandée, ou s'y rattacher directement : la personne y naît, y meurt, y vit, y exerce, ou y laisse quelque chose qui porte son nom. Un article du dossier peut parler surtout d'ailleurs — un fief, une bataille, une commune voisine qui doit son nom au personnage. Celui-là ne fait pas d'anecdote pour cette ville : passe au suivant, et si aucun ne s'y rattache, renvoie trouve = false.",
 };
 
+const CONSIGNE_CITATIONS =
+  `Jusqu'à trois citations, uniquement si elles sont recopiées mot pour mot d'une source consultée et citée. Si aucune citation fiable n'est disponible, n'en mets aucune. Une citation douteuse est pire qu'aucune citation.`;
+
+const CONSIGNE_INCERTITUDES =
+  `N'écris que ce que les sources disent clairement. Une légende, une tradition ou un fait discuté est présenté comme tel (« selon la tradition », « dit-on »). Un chiffre ou une date incertaine est arrondi ou retiré. Pas de superlatif (« le plus », « le premier ») sans source qui le dit. Rien sur l'état actuel d'un lieu (travaux, ouverture) sans source datée de moins d'un an.`;
+
+const CONSIGNE_RIEN_INVENTER =
+  `N'invente jamais : si tu ne trouves pas de source fiable pour un fait, ne l'écris pas.`;
+
 const redactionSystem = (axe: Axe) =>
   `Tu racontes des histoires vraies d'histoire locale à partir d'un dossier documentaire qu'on te fournit. Tu ne disposes d'aucune autre source, et ta mémoire ne fait pas foi : tout ce que tu écris doit se trouver dans le dossier.
 
@@ -200,7 +201,7 @@ FORME ATTENDUE
 
 - "titre" : un hook à deux temps — élément concret, puis rebondissement. Le contraste fait l'accroche. Exemples : « Le fort bâti pour barrer la route aux Anglais est devenu le temple du rock anglo-saxon », « Madras pris pour le roi : récompensé par trois ans de Bastille ». Pas de point final.
 - "accroche" : une seule phrase de 12 à 25 mots, sans point final. Elle plante le décor directement dans le sujet, par un lieu ou une date — aucun préambule.
-- "corps" : 240 à 400 mots, en 4 ou 5 paragraphes séparés par une ligne vide. En dessous de 240 mots le récit est toujours trop maigre : c'est le signe qu'il manque des dates, des sommes ou des noms que le dossier contient pourtant.
+- "corps" : 180 à 250 mots, en 4 ou 5 paragraphes séparés par une ligne vide. En dessous de 180 mots le récit est toujours trop maigre : c'est le signe qu'il manque des dates, des sommes ou des noms que le dossier contient pourtant.
 
 COMMENT RACONTER
 
@@ -224,9 +225,11 @@ Voix impersonnelle : aucun « je », aucun « nous », aucun « vous ». Le réc
 RÈGLES ABSOLUES
 
 - N'écris aucune date, aucun chiffre, aucun nom propre qui ne figure pas dans le dossier. Cela vaut pour l'accroche autant que pour le corps.
-- Recopie dans "citations" les phrases exactes du dossier qui établissent ton récit — caractère pour caractère, sans reformuler, sans couper un mot, sans corriger la ponctuation. Elles sont comparées automatiquement au dossier : une citation approximative fait rejeter tout le travail.
-- Il te faut au moins trois citations distinctes, couvrant les affirmations principales du récit.
-- Si le dossier ne permet pas d'écrire 240 mots sans rien inventer, renvoie trouve = false. C'est une réponse acceptable et attendue : mieux vaut rien qu'un récit brodé.
+- ${CONSIGNE_INCERTITUDES}
+- ${CONSIGNE_RIEN_INVENTER}
+- ${CONSIGNE_CITATIONS}
+- Toute citation fournie est comparée automatiquement au dossier, caractère pour caractère : une citation approximative fait rejeter tout le travail.
+- Si le dossier ne permet pas d'écrire 180 mots sans rien inventer, renvoie trouve = false. C'est une réponse acceptable et attendue : mieux vaut rien qu'un récit brodé.
 
 ORTHOGRAPHE
 
@@ -240,7 +243,7 @@ Réponds uniquement par un objet json de cette forme :
   "accroche": "Le 21 septembre 1746, un Malouin hisse le pavillon fleurdelisé sur le fort Saint-Georges de Madras",
   "corps": "…",
   "periode": "1961–1966",
-  "citations": ["phrase exacte tirée du dossier", "autre phrase exacte", "troisième phrase exacte"],
+  "citations": [],
   "raison": ""
 }
 
@@ -348,7 +351,7 @@ Vérifie chaque affirmation contre le dossier — l'accroche compte autant que l
 // repartir de zéro.
 //
 // En dessous de ce seuil, il n'y a pas de récit à étoffer : trois phrases.
-const MIN_CHARS_A_ALLONGER = 800;
+const MIN_CHARS_A_ALLONGER = 600;
 
 // La même passe sert à resserrer. Le 8 octobre, à Lille, un récit sur Wicar
 // est parti en correction pour 432 mots (plafond 430), et un autre sur
@@ -379,13 +382,13 @@ function allongementPrompt(
   const n = compterMots(redaction.corps);
   const consigne =
     sens === 'resserrer'
-      ? `Ce corps fait ${n} mots (${redaction.corps.length} caractères). Il en faut entre 260 et 400, jamais plus de 400, en 4 ou 5 paragraphes séparés par une ligne vide.
+      ? `Ce corps fait ${n} mots (${redaction.corps.length} caractères). Il en faut entre 180 et 250, jamais plus de 250, en 4 ou 5 paragraphes séparés par une ligne vide.
 Resserre-le : retire les redites et les détails secondaires, sans rien ajouter. Garde le sujet, le titre, le ton, et toutes les dates, noms et chiffres essentiels.
-Recopie au moins trois citations exactes du dossier qui établissent le récit resserré. Réponds en json.`
-      : `Ce corps fait ${n} mots (${redaction.corps.length} caractères). Il en faut entre 260 et 400, jamais plus de 400 : au moins 1 500 caractères, en 4 ou 5 paragraphes séparés par une ligne vide.
+${CONSIGNE_CITATIONS} Réponds en json.`
+      : `Ce corps fait ${n} mots (${redaction.corps.length} caractères). Il en faut entre 180 et 250, jamais plus de 250 : au moins ${MIN_BODY_CHARS} caractères, en 4 ou 5 paragraphes séparés par une ligne vide.
 Étoffe-le à partir du dossier : les dates exactes, les noms, les sommes, les dimensions, les circonstances que le dossier donne sur ce même sujet et que le texte n'utilise pas encore. Garde le sujet, le titre et le ton. N'ajoute rien qui ne soit dans le dossier, pas de remplissage ni de phrase générale.
-Recopie au moins trois citations exactes du dossier qui établissent le récit allongé.
-Si le dossier ne contient pas assez de matière sur ce sujet pour atteindre 260 mots sans inventer, renvoie trouve = false et explique pourquoi dans raison. Réponds en json.`;
+${CONSIGNE_CITATIONS}
+Si le dossier ne contient pas assez de matière sur ce sujet pour atteindre 180 mots sans inventer, renvoie trouve = false et explique pourquoi dans raison. Réponds en json.`;
   return `DOSSIER DOCUMENTAIRE SUR ${city.toUpperCase()}
 ${dossier(docs)}
 
@@ -529,6 +532,14 @@ function problemesDe(verification: Verification, qualite: Qualite): string[] {
  * où le lecteur venu vérifier ne trouvait pas le fait annoncé. Une source
  * qu'on ne peut pas vérifier ne vaut pas mieux que pas de source.
  */
+/** La source qui sera enregistrée, pour que les contrôles puissent la refuser. */
+function avecSource<T extends object>(texte: T, docs: SourceDoc[]) {
+  const sources = docs
+    .filter((d) => typeof d.url === 'string' && d.url.trim())
+    .map((d) => ({ url: d.url.trim(), titre: d.title, editeur: d.editeur }));
+  return { ...texte, sources, source_url: sources[0]?.url ?? '' };
+}
+
 function crediter(docs: SourceDoc[], citations: string[]): SourceDoc[] {
   const contributions = docs
     .map((doc) => {
@@ -736,7 +747,8 @@ async function redigerSujet(apiKey: string, supabase: Db, s: Sujet): Promise<Bil
       );
     }
 
-    const controle = controler(clean, doc.extract);
+    const piece = avecSource(clean, docs);
+    const controle = controler(piece, doc.extract);
     if (!controle.ok) return echouer(controle.reason!);
     const citations = controle.citationsValides;
 
@@ -748,7 +760,7 @@ async function redigerSujet(apiKey: string, supabase: Db, s: Sujet): Promise<Bil
     const verification = await verifier(apiKey, s.city, clean, docs);
     // Un `refute` part en brouillon avec ses problèmes : le mode `corriger`
     // tente de le réparer. Il ne sera jamais publié tel quel.
-    const qualite = controlerRedaction(clean);
+    const qualite = controlerRedaction(piece);
     const publiable = estPubliable(verification, qualite);
 
     const { data: inserted, error } = await supabase
@@ -835,8 +847,8 @@ ${problemes.map((p) => `- ${p}`).join('\n')}
 Corrige cette anecdote pour lever chacun de ces points, sans en créer de nouveaux :
 - une affirmation que le dossier ne soutient pas se supprime ou se reformule pour dire exactement ce que dit le dossier ; ne la remplace jamais par une autre affirmation non sourcée ;
 - chaque faute signalée se corrige ;
-- la forme reste celle demandée : titre, accroche, 240 à 400 mots en 4 ou 5 paragraphes séparés par une ligne vide.
-Garde le même sujet et le même titre si rien ne l'interdit. Recopie de nouveau au moins trois citations exactes du dossier qui établissent le récit corrigé.
+- la forme reste celle demandée : titre, accroche, 180 à 250 mots en 4 ou 5 paragraphes séparés par une ligne vide.
+Garde le même sujet et le même titre si rien ne l'interdit. ${CONSIGNE_CITATIONS}
 Si le dossier ne permet pas de corriger sans inventer, renvoie trouve = false et explique pourquoi dans raison. Réponds en json.`;
 }
 
@@ -849,6 +861,7 @@ interface Brouillon {
   body: string;
   period: string | null;
   sources: Array<{ url?: string; titre?: string; editeur?: string }> | null;
+  source_url: string | null;
   verdict: string | null;
   confidence: string | null;
   problemes: string[] | null;
@@ -1002,7 +1015,8 @@ async function reecrire(
     return { ok: false, motif: 'Titre ou accroche réécrits absents ou trop longs.' };
   }
 
-  const controle = controler(clean, docs.map((d) => d.extract).join('\n\n'));
+  const piece = avecSource(clean, docs);
+  const controle = controler(piece, docs.map((d) => d.extract).join('\n\n'));
   if (!controle.ok) {
     return { ok: false, motif: `Réécriture non sourcée : ${controle.reason}` };
   }
@@ -1014,7 +1028,7 @@ async function reecrire(
     return { ok: false, motif: `Vérification impossible : ${err instanceof Error ? err.message : String(err)}` };
   }
 
-  const qualite = controlerRedaction(clean);
+  const qualite = controlerRedaction(piece);
   const retenus = crediter(docs, controle.citationsValides);
   const sources = retenus.map((doc) => ({ url: doc.url, titre: doc.title, editeur: doc.editeur }));
   return { ok: true, clean, verification, qualite, citations: controle.citationsValides, sources };
@@ -1099,7 +1113,7 @@ async function corrigerBrouillon(
     } catch (err) {
       return echouer(`Vérification impossible : ${err instanceof Error ? err.message : String(err)}`);
     }
-    const q = controlerRedaction(actuelle);
+    const q = controlerRedaction({ ...actuelle, sources: b.sources, source_url: b.source_url });
     problemes = problemesDe(v, q);
     await supabase
       .from('anecdotes')
@@ -1212,7 +1226,7 @@ async function corriger(
   const { data: brouillons, error } = await supabase
     .from('anecdotes')
     .select(
-      'id, city, city_place_id, title, hook, body, period, sources, verdict, confidence, problemes, qualite_ok, corrections, generated_by, verification_notes'
+      'id, city, city_place_id, title, hook, body, period, sources, source_url, verdict, confidence, problemes, qualite_ok, corrections, generated_by, verification_notes'
     )
     .in('id', liste);
   if (error) {
@@ -1533,7 +1547,7 @@ async function reecrireEnRelecture(
   const { data, error } = await supabase
     .from('anecdotes')
     .select(
-      'id, city, city_place_id, title, hook, body, period, sources, verdict, confidence, problemes, qualite_ok, corrections, generated_by, verification_notes, status, a_relire'
+      'id, city, city_place_id, title, hook, body, period, sources, source_url, verdict, confidence, problemes, qualite_ok, corrections, generated_by, verification_notes, status, a_relire'
     )
     .eq('id', id)
     .maybeSingle();

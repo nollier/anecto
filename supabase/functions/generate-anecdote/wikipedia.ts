@@ -390,8 +390,8 @@ export async function fetchExtract(title: string): Promise<SourceDoc | null> {
   if (!page || page.missing || typeof page.extract !== 'string') return null;
 
   const extract = (page.extract as string).slice(0, MAX_CHARS_PER_DOC);
-  // Une notice de trois lignes ne porte pas un récit de 400 mots.
-  if (extract.trim().length <= 1200) return null;
+  // Une notice trop courte ne porte pas un récit de 180 mots.
+  if (extract.trim().length < 1100) return null;
 
   return {
     origine: 'wikipedia',
@@ -466,7 +466,7 @@ export async function fetchWikipediaDocs(
         );
 
   // Deux fois plus de candidats sur l'axe des personnalités : `fetchExtract`
-  // écarte les articles de moins de 1200 caractères, et les catégories de
+  // écarte les articles de moins de 1100 caractères, et les catégories de
   // naissance en sont pleines. Sans cette marge, un dossier de sept noms en
   // rendait deux.
   //

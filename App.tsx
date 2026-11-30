@@ -32,7 +32,7 @@ const navigationRef = createNavigationContainerRef();
 
 /**
  * L'onglet Historique est une pile, pas un écran seul : une anecdote se relit
- * en entier, et un texte de 400 mots demande son propre écran plutôt qu'un
+ * en entier, et un texte d'une minute demande son propre écran plutôt qu'un
  * dépliement dans la liste. La pile apporte aussi le retour par balayage.
  */
 function OngletHistorique() {

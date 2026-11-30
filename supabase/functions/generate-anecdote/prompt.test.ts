@@ -74,12 +74,25 @@ test('le prompt demande un langage simple et n’exige pas de jargon non expliqu
   assert.match(redaction, /Pas d'infantilisation/);
   assert.doesNotMatch(redaction, /On ne simplifie pas pour le lecteur/);
 
-  // Précision factuelle, sources et format de sortie : inchangés.
+  // Précision factuelle et format de sortie.
   assert.match(
     redaction,
     /N'écris aucune date, aucun chiffre, aucun nom propre qui ne figure pas dans le dossier/
   );
-  assert.match(redaction, /Il te faut au moins trois citations distinctes/);
-  assert.match(redaction, /240 à 400 mots/);
-  assert.match(redaction, /"citations": \[/);
+  assert.match(redaction, /180 à 250 mots/);
+  assert.doesNotMatch(redaction, /240 à 400 mots/);
+  assert.doesNotMatch(redaction, /au moins trois citations/);
+  assert.match(
+    redaction,
+    /Jusqu'à trois citations, uniquement si elles sont recopiées mot pour mot d'une source consultée et citée\. Si aucune citation fiable n'est disponible, n'en mets aucune\. Une citation douteuse est pire qu'aucune citation\./
+  );
+  assert.match(
+    redaction,
+    /N'écris que ce que les sources disent clairement\. Une légende, une tradition ou un fait discuté est présenté comme tel \(« selon la tradition », « dit-on »\)\. Un chiffre ou une date incertaine est arrondi ou retiré\. Pas de superlatif \(« le plus », « le premier »\) sans source qui le dit\. Rien sur l'état actuel d'un lieu \(travaux, ouverture\) sans source datée de moins d'un an\./
+  );
+  assert.match(
+    redaction,
+    /N'invente jamais : si tu ne trouves pas de source fiable pour un fait, ne l'écris pas\./
+  );
+  assert.match(redaction, /"citations": \[\]/);
 });
