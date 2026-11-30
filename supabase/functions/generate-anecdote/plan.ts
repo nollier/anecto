@@ -24,8 +24,8 @@
 import { articleDejaTraite, estArticleGeneral, type Existante } from './doublons.ts';
 import { MIN_CITATION_CHARS, normalize } from './verification.ts';
 
-/** Un article plus court ne porte pas 240 mots sans broder. */
-export const MIN_CHARS_ARTICLE_SUJET = 1500;
+/** Un article plus court ne porte pas 180 mots sans broder. */
+export const MIN_CHARS_ARTICLE_SUJET = 1100;
 
 /** Un article général (la ville, son histoire) porte plusieurs sujets, pas tous. */
 export const MAX_SUJETS_PAR_ARTICLE_GENERAL = 3;
@@ -180,7 +180,7 @@ export function documentsSteriles(docs: DocPlan[], retenus: Array<Pick<SujetRete
 
 // ------------------------------------------------------------------ prompts
 
-export const PLAN_SYSTEM = `Tu prépares le travail d'un rédacteur d'anecdotes d'histoire locale. On te donne un dossier documentaire sur une ville, fait de plusieurs articles. Tu ne rédiges rien : tu repères dans le dossier des sujets d'anecdote distincts, chacun assez documenté pour un récit de 250 à 400 mots.
+export const PLAN_SYSTEM = `Tu prépares le travail d'un rédacteur d'anecdotes d'histoire locale. On te donne un dossier documentaire sur une ville, fait de plusieurs articles. Tu ne rédiges rien : tu repères dans le dossier des sujets d'anecdote distincts, chacun assez documenté pour un récit de 180 à 250 mots.
 
 Un bon sujet est un objet précis, qu'on peut désigner par un nom propre ou une date : tel bâtiment et ce qui lui est arrivé, telle personne et un épisode daté de sa vie, tel événement, telle coutume, l'origine de tel nom. Pas une généralité (« l'histoire de la ville », « le patrimoine religieux »), pas de démographie, pas de géographie.
 
@@ -273,5 +273,5 @@ Objet : ${s.sujet}
 Angle : ${s.angle}
 Faits repérés dans l'article : ${s.faits.length > 0 ? s.faits.join(' ; ') : '(non précisés)'}
 
-Écris l'anecdote sur ce sujet et seulement celui-ci, à partir de l'article ci-dessus. Tu peux t'appuyer sur tout ce que l'article dit de ce sujet, au-delà des faits repérés. Si l'article ne permet pas d'écrire 240 mots sur ce sujet sans rien inventer, renvoie trouve = false.`;
+Écris l'anecdote sur ce sujet et seulement celui-ci, à partir de l'article ci-dessus. Tu peux t'appuyer sur tout ce que l'article dit de ce sujet, au-delà des faits repérés. Si l'article ne permet pas d'écrire 180 mots sur ce sujet sans rien inventer, renvoie trouve = false.`;
 }

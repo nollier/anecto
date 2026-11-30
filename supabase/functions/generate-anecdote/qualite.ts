@@ -12,9 +12,13 @@
 //
 // Aucune API Deno ici : les tests tournent sous Node, comme `verification.ts`.
 
-// 220 depuis le 2 octobre, avec le plancher en caractères de `index.ts`.
-export const MIN_MOTS = 220;
-export const MAX_MOTS = 430;
+import { MAX_CITATIONS, MIN_CITATION_CHARS, sourceVerifiable } from './verification.ts';
+
+// 180 à 250 mots : environ une minute de lecture. Même plafond que le prompt.
+export const MIN_MOTS = 180;
+export const MAX_MOTS = 250;
+// 250 mots tiennent en 1 500 à 1 700 caractères. Au-delà, le texte dépasse la minute.
+export const MAX_CORPS_CHARS = 1800;
 export const MIN_PARAGRAPHES = 4;
 export const MAX_PARAGRAPHES = 5;
 export const MIN_MOTS_ACCROCHE = 10;
@@ -146,6 +150,10 @@ export interface ARediger {
   titre: string;
   accroche: string;
   corps: string;
+  /** 0 à 3 citations verbatim. Au-delà, la rédaction est refusée. */
+  citations?: unknown;
+  sources?: unknown;
+  source_url?: unknown;
 }
 
 export interface Qualite {
@@ -191,6 +199,9 @@ export function controlerRedaction(r: ARediger): Qualite {
   if (motsCorps < MIN_MOTS || motsCorps > MAX_MOTS) {
     problemes.push(`Corps de ${motsCorps} mots, attendu entre ${MIN_MOTS} et ${MAX_MOTS}.`);
   }
+  if (corps.length > MAX_CORPS_CHARS) {
+    problemes.push(`Corps de ${corps.length} caractères, maximum ${MAX_CORPS_CHARS}.`);
+  }
 
   const paragraphes = corps.split(/\n\s*\n/).filter((p) => p.trim()).length;
   if (paragraphes < MIN_PARAGRAPHES || paragraphes > MAX_PARAGRAPHES) {
@@ -224,6 +235,17 @@ export function controlerRedaction(r: ARediger): Qualite {
   }
   if (/saviez-vous/i.test(texteAuteur)) {
     problemes.push('Formule « saviez-vous » interdite.');
+  }
+
+  // Même rejet que `verification.ts` : sans source vérifiable, rien ne passe.
+  const motifSource = sourceVerifiable(r.sources, r.source_url);
+  if (motifSource) problemes.push(motifSource);
+
+  if (Array.isArray(r.citations)) {
+    const n = r.citations.filter(
+      (c): c is string => typeof c === 'string' && c.trim().length >= MIN_CITATION_CHARS
+    ).length;
+    if (n > MAX_CITATIONS) problemes.push(`${n} citations, maximum ${MAX_CITATIONS}.`);
   }
 
   return { ok: problemes.length === 0, problemes };
