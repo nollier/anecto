@@ -9,7 +9,14 @@ export interface PhotoAnecdote {
   licence: string;
   url_source: string;
   texte_alternatif: string;
-  statut: 'proposee' | 'publiee' | 'rejetee';
+  statut: 'proposee' | 'a_verifier' | 'publiee' | 'rejetee';
+  /**
+   * Légende écrite à la main (« Vue d'époque, 1910 », « État actuel »).
+   * Absente ou nulle : on n'affiche rien à la place.
+   */
+  legende?: string | null;
+  /** epoque, actuel, ou inconnu. L'app ne déduit pas ce champ. */
+  type_vue?: 'epoque' | 'actuel' | 'inconnu' | null;
 }
 
 /** Une ligne de suggestion renvoyée par l'autocomplétion Google Places. */
