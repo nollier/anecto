@@ -10,7 +10,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { supabase } from '../lib/supabase';
-import { proposerAvisMagasin } from '../lib/avisMagasin';
+import { alerteReseau, planifierAvisMagasin } from '../lib/avisMagasin';
 import { Anecdote, FeedbackType } from '../types';
 import { partagerApresAdore } from '../lib/partage';
 import { reserverPropositionDuJour } from '../lib/propositionPartage';
@@ -48,6 +48,14 @@ export default function AvisAnecdote({ anecdote, scrollRef }: Props) {
   // Après un « J'adore » : proposer d'envoyer l'histoire à un proche, en
   // douceur, une fois par jour au plus.
   const [propositionPartage, setPropositionPartage] = useState(false);
+  // Fermeture du remerciement ou de « Plus tard ». La note se demande
+  // ensuite, pas dans le geste : voir l'effet plus bas.
+  const [apresFermeture, setApresFermeture] = useState(0);
+
+  useEffect(() => {
+    if (apresFermeture === 0) return;
+    planifierAvisMagasin();
+  }, [apresFermeture]);
 
   // L'avis vit en base, pas dans l'état du composant : relancer l'app ne doit
   // pas permettre de voter une seconde fois sur la même anecdote.
@@ -116,7 +124,7 @@ export default function AvisAnecdote({ anecdote, scrollRef }: Props) {
       });
 
       if (error) {
-        Alert.alert('Retour non enregistré', 'Réessaie dans un instant.');
+        alerteReseau('Retour non enregistré', 'Réessaie dans un instant.');
         return;
       }
 
@@ -137,9 +145,14 @@ export default function AvisAnecdote({ anecdote, scrollRef }: Props) {
         type === 'propose'
           ? 'Ta proposition part en relecture.'
           : 'Ton retour a bien été enregistré.',
-        // Un « J'adore » est le meilleur moment pour proposer une note sur le
-        // magasin — après le remerciement, jamais par-dessus.
-        [{ text: 'OK', onPress: type === 'adore' ? proposerAvisMagasin : undefined }]
+        [
+          {
+            text: 'OK',
+            // Le bouton ne demande pas la note. Il ferme le remerciement ;
+            // la demande part deux secondes après, hors du geste.
+            onPress: type === 'adore' ? () => setApresFermeture((n) => n + 1) : undefined,
+          },
+        ]
       );
     } finally {
       envoiEnCours.current = false;
@@ -168,8 +181,7 @@ export default function AvisAnecdote({ anecdote, scrollRef }: Props) {
           accessibilityRole="button"
           onPress={() => {
             setPropositionPartage(false);
-            // Le moment de proposer une note sur le magasin, comme avant.
-            proposerAvisMagasin();
+            setApresFermeture((n) => n + 1);
           }}
         >
           <Text style={styles.partagePlusTardTexte}>{t('partageAdore.plusTard')}</Text>

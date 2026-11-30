@@ -23,6 +23,7 @@ import BlocParrainage from '../components/BlocParrainage';
 import { POLITIQUE_CONFIDENTIALITE } from '../lib/legal';
 import { repondreVoisines } from '../lib/voisinage';
 import { VilleCouverte } from '../types';
+import { alerteReseau } from '../lib/avisMagasin';
 
 export default function SettingsScreen() {
   const navigation = useNavigation<any>();
@@ -117,7 +118,7 @@ export default function SettingsScreen() {
       });
 
       if (error) {
-        Alert.alert('Erreur', error.message);
+        alerteReseau('Erreur', error.message);
         return;
       }
       if ('connu_par_le' in connuPar) oublierConnuParEnAttente(userData.user.id);
@@ -158,7 +159,7 @@ export default function SettingsScreen() {
           : `Anecdotes de ${city.ville} tous les jours à ${hh}:${mm}.\n\nLes notifications ne sont pas disponibles ici (Expo Go, ou projectId EAS manquant) : l'anecdote reste consultable dans l'onglet Aujourd'hui.`
       );
     } catch (err) {
-      Alert.alert('Erreur', err instanceof Error ? err.message : "L'enregistrement a échoué.");
+      alerteReseau('Erreur', err instanceof Error ? err.message : "L'enregistrement a échoué.");
     } finally {
       setSaving(false);
     }
@@ -170,7 +171,7 @@ export default function SettingsScreen() {
     await oublierJetonPush();
 
     const { error } = await supabase.auth.signOut();
-    if (error) Alert.alert('Erreur', error.message);
+    if (error) alerteReseau('Erreur', error.message);
     // Le changement de session est capté par App.tsx, qui rebascule sur
     // l'écran de connexion.
   }
@@ -186,7 +187,7 @@ export default function SettingsScreen() {
       await repondreVoisines(valeur);
     } catch (err) {
       setVoisines(avant);
-      Alert.alert('Erreur', err instanceof Error ? err.message : "Le réglage n'a pas été enregistré.");
+      alerteReseau('Erreur', err instanceof Error ? err.message : "Le réglage n'a pas été enregistré.");
     }
   }
 
@@ -205,7 +206,7 @@ export default function SettingsScreen() {
             setSuppression(false);
 
             if (error) {
-              Alert.alert('Erreur', "La suppression n'a pas abouti. Réessaie plus tard.");
+              alerteReseau('Erreur', "La suppression n'a pas abouti. Réessaie plus tard.");
               return;
             }
             await supabase.auth.signOut();
