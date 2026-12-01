@@ -16,6 +16,7 @@ import { partagerApresAdore } from '../lib/partage';
 import { reserverPropositionDuJour } from '../lib/propositionPartage';
 import { noter } from '../lib/mesure';
 import { t } from '../lib/textes';
+import { decrireAppareil } from '../lib/appareil';
 
 /** Le champ libre sert aux corrections comme aux propositions. */
 type SaisieLibre = 'incomplete' | 'propose' | null;
@@ -121,6 +122,7 @@ export default function AvisAnecdote({ anecdote, scrollRef }: Props) {
         anecdote_id: anecdote.id,
         type,
         comment: commentaire?.trim() || null,
+        appareil: await decrireAppareil(),
       });
 
       if (error) {
