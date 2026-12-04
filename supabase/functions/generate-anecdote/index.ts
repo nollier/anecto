@@ -72,6 +72,7 @@ import {
   trierPropositions,
 } from './plan.ts';
 import { corsHeaders, fail, json } from './http.ts';
+import { CONSIGNE_SYSTEM, consignePrompt, normaliserConsigne, type ReponseConsigne } from './consigneImage.ts';
 
 const ADMIN_SECRET = Deno.env.get('ANECTO_ADMIN_SECRET');
 const DEEPSEEK_API_KEY = Deno.env.get('DEEPSEEK_API_KEY');
@@ -808,6 +809,77 @@ async function redigerSujet(apiKey: string, supabase: Db, s: Sujet): Promise<Bil
     }
     return echouer(motif);
   }
+}
+
+// ---------------------------------------------------------- consignes d'image
+
+// Une consigne coûte un petit appel DeepSeek. Vingt par appel, cinq à la fois,
+// tiennent largement dans la durée d'une fonction.
+const MAX_CONSIGNES_PAR_APPEL = 20;
+const CONSIGNES_EN_PARALLELE = 5;
+
+/**
+ * Rédige la consigne d'image des anecdotes validées qui n'en ont pas.
+ * Seulement les validées : le texte ne bougera plus, la consigne reste juste.
+ * Une consigne ratée n'empêche rien : l'anecdote reste sans image.
+ */
+async function consignesImage(apiKey: string, supabase: Db, limite: number) {
+  const { data: sans, error } = await supabase.rpc('anecdotes_sans_consigne_image', { p_limite: limite });
+  if (error) return { status: 500, body: { error: error.message } };
+  const lignes = (sans ?? []) as {
+    id: string;
+    city: string;
+    title: string;
+    hook: string | null;
+    body: string;
+    period: string | null;
+    monument: string | null;
+  }[];
+
+  // Trois échecs et l'anecdote n'est plus reprise : elle reste sans image.
+  const echec = async (a: { id: string; title: string }, motif: string) => {
+    await supabase.rpc('noter_echec_consigne_image', { p_anecdote: a.id, p_erreur: motif.slice(0, 500) });
+    return { id: a.id, titre: a.title, ok: false, motif };
+  };
+
+  const bilans: { id: string; titre: string; ok: boolean; motif?: string }[] = [];
+  for (let i = 0; i < lignes.length; i += CONSIGNES_EN_PARALLELE) {
+    const tranche = lignes.slice(i, i + CONSIGNES_EN_PARALLELE);
+    const resultats = await Promise.all(
+      tranche.map(async (a) => {
+        try {
+          const reponse = await chatJSON<ReponseConsigne>({
+            apiKey,
+            system: CONSIGNE_SYSTEM,
+            user: consignePrompt(a),
+            temperature: 0.2,
+            maxTokens: 600,
+            etape: 'consigne_image',
+            ville: a.city,
+          });
+          const c = normaliserConsigne(reponse, a);
+          if (!c) return echec(a, 'Réponse inexploitable.');
+          const { error: e } = await supabase.from('consignes_image').upsert({
+            anecdote_id: a.id,
+            ...c,
+            modele: `deepseek:${DEEPSEEK_MODEL}`,
+            erreur: null,
+            updated_at: new Date().toISOString(),
+          });
+          if (e) return echec(a, e.message);
+          return { id: a.id, titre: a.title, ok: true };
+        } catch (err) {
+          return echec(a, err instanceof Error ? err.message : String(err));
+        }
+      }),
+    );
+    bilans.push(...resultats);
+  }
+
+  return {
+    status: 200,
+    body: { traitees: bilans.length, reussies: bilans.filter((b) => b.ok).length, bilans },
+  };
 }
 
 // -------------------------------------------------------------- correction
@@ -1701,6 +1773,12 @@ Deno.serve(async (req) => {
       return fail('Paramètre `id` invalide.');
     }
     const { status, body: reponse } = await reecrireEnRelecture(DEEPSEEK_API_KEY, supabase, id);
+    return json(reponse, status);
+  }
+
+  if (body.mode === 'consignes_image') {
+    const limite = Math.min(Math.max(Number(body.limit) || 10, 1), MAX_CONSIGNES_PAR_APPEL);
+    const { status, body: reponse } = await consignesImage(DEEPSEEK_API_KEY, supabase, limite);
     return json(reponse, status);
   }
 
