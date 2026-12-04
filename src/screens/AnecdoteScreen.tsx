@@ -70,8 +70,6 @@ export default function AnecdoteScreen() {
           : ''}
       </Text>
 
-      <ImageAnecdote key={anecdote.id} anecdote={anecdote} />
-
       {/* Comme sur l'écran du jour : l'accroche porte le titre, avec repli sur
           l'étiquette courte pour les anecdotes d'avant l'accroche. */}
       <Text
@@ -87,6 +85,9 @@ export default function AnecdoteScreen() {
       >
         {anecdote.body}
       </Text>
+
+      {/* Comme à l'accueil : la photo en fin de texte, avant la source. */}
+      <ImageAnecdote key={anecdote.id} anecdote={anecdote} />
 
       {anecdote.source_url ? (
         <TouchableOpacity onPress={ouvrirSource} accessibilityRole="link">

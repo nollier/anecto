@@ -4,7 +4,7 @@ import { Anecdote } from '../types';
 import { renduImage } from '../lib/imageAnecdote';
 
 /**
- * Photo en haut de l'anecdote, si une image est publiée.
+ * Photo en fin d'anecdote, sous le texte, si une image est publiée.
  *
  * Rien n'est réservé quand il n'y en a pas : la page ne bouge pas. Quand il
  * y en a une, le cadre a un ratio fixe avant même le chargement, le texte
@@ -51,7 +51,7 @@ export default function ImageAnecdote({ anecdote }: { anecdote: Anecdote }) {
 }
 
 const styles = StyleSheet.create({
-  bloc: { marginBottom: 16 },
+  bloc: { marginTop: 20 },
   // Largeur et ratio posés tout de suite : le texte ne descend pas quand
   // la vignette arrive. Le fond tient lieu de placeholder.
   cadre: {
