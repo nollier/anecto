@@ -42,6 +42,41 @@ function echapper(texte: string): string {
     .replace(/"/g, '&quot;');
 }
 
+// Gabarit commun aux emails de la Communauté, aux couleurs de l'app :
+// terracotta #b3402f, rose clair #fbeeeb, crème #faf6f2, texte #1a1a1a.
+// Tableaux et styles en ligne : seule mise en page que tous les clients mail
+// respectent. Même code dans annonce-vote et resultat-vote (pas d'import
+// partagé entre fonctions).
+export const COULEURS = {
+  terracotta: '#b3402f',
+  roseClair: '#fbeeeb',
+  rosePiste: '#f3d9d3',
+  creme: '#faf6f2',
+  texte: '#1a1a1a',
+  gris: '#555555',
+};
+
+export function gabarit(surtitre: string, titre: string, corps: string, lienDesinscription: string): string {
+  const c = COULEURS;
+  return `<div style="background:${c.creme};padding:24px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:${c.texte}">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;margin:0 auto;border-collapse:separate;border-radius:14px;overflow:hidden;background:#ffffff">
+  <tr><td style="background:${c.terracotta};padding:22px 28px">
+    <div style="font-family:Georgia,'Times New Roman',serif;font-size:30px;line-height:1;color:#ffffff">Anecto</div>
+    <div style="font-size:12px;letter-spacing:1px;text-transform:uppercase;color:${c.roseClair};margin-top:8px">${surtitre}</div>
+  </td></tr>
+  <tr><td style="padding:28px 28px 30px">
+    <div style="font-size:22px;font-weight:700;line-height:1.3;margin-bottom:6px">${titre}</div>
+    <div style="width:44px;height:4px;background:${c.terracotta};border-radius:2px;margin-bottom:18px"></div>
+    ${corps}
+  </td></tr>
+</table>
+<p style="max-width:520px;margin:16px auto 0;font-size:12px;line-height:1.5;color:#666;text-align:center">
+  Tu reçois cet e-mail car tu as un compte Anecto.
+  <a href="${echapper(lienDesinscription)}" style="color:${c.terracotta}">Ne plus recevoir les annonces de vote</a>
+</p>
+</div>`;
+}
+
 /** « A, B ou C ». */
 function enumererOu(mots: string[]): string {
   if (mots.length <= 1) return mots.join('');
@@ -84,32 +119,24 @@ export function messageEmail(
     `Ne plus recevoir les annonces de vote : ${lienDesinscription}`,
   ].join('\n');
 
+  const k = COULEURS;
   const options = c.options
     .map(
-      (o) => `<tr><td style="padding:12px 14px;border:1px solid #e2ddd8;border-radius:10px">
-      <div style="font-size:15px;font-weight:600;color:#1a1a1a">${echapper(o.libelle)}</div>${
+      (o) => `<tr><td style="background:${k.roseClair};border-left:4px solid ${k.terracotta};border-radius:8px;padding:12px 14px">
+      <div style="font-size:15px;font-weight:700;color:${k.terracotta}">${echapper(o.libelle)}</div>${
         o.description
           ? `<div style="font-size:13px;color:#555;margin-top:2px">${echapper(o.description)}</div>`
           : ''
-      }</td></tr><tr><td style="height:8px"></td></tr>`
+      }</td></tr><tr><td style="height:8px;line-height:8px;font-size:0">&nbsp;</td></tr>`
     )
     .join('\n');
 
-  const html = `<div style="background:#f3efeb;padding:24px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1a1a1a">
-<div style="max-width:520px;margin:0 auto;background:#fff;border-radius:12px;padding:32px 28px">
-  <div style="font-family:Georgia,'Times New Roman',serif;font-size:26px;color:#a8402f;margin-bottom:16px">Anecto</div>
-  <div style="font-size:22px;font-weight:700;margin-bottom:12px">${titre}</div>
-  <p style="font-size:15px;line-height:1.55;color:#333;margin:0 0 18px">${intro}</p>
+  const corps = `<p style="font-size:15px;line-height:1.55;color:#333;margin:0 0 18px">${intro}</p>
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:separate">${options}</table>
-  <p style="font-size:15px;line-height:1.55;color:#333;margin:10px 0 6px">Pour voter, ouvre Anecto et va dans l'onglet <strong>Communauté</strong>.</p>
+  <p style="font-size:15px;line-height:1.55;color:#333;margin:10px 0 6px">Pour voter, ouvre Anecto et va dans l'onglet <strong style="color:${k.terracotta}">Communauté</strong>.</p>
   <p style="font-size:14px;line-height:1.55;color:#444;margin:0 0 18px">Une autre idée ? Propose-la dans l'app, elle pourra figurer au prochain vote.</p>
-  <p style="font-size:13px;color:#555;margin:0">Vote ouvert jusqu'au ${jusquau}.</p>
-</div>
-<p style="max-width:520px;margin:16px auto 0;font-size:12px;line-height:1.5;color:#666;text-align:center">
-  Tu reçois cet email car tu as un compte Anecto.
-  <a href="${echapper(lienDesinscription)}" style="color:#b3402f">Ne plus recevoir les annonces de vote</a>
-</p>
-</div>`;
+  <div style="display:inline-block;background:${k.terracotta};color:#ffffff;font-size:14px;font-weight:600;border-radius:20px;padding:8px 16px">Vote ouvert jusqu'au ${jusquau}</div>`;
+  const html = gabarit(`Communauté · Vote n°${c.numero}`, titre, corps, lienDesinscription);
 
   return { sujet, texte, html };
 }

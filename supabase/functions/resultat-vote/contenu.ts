@@ -15,6 +15,46 @@ function echapper(texte: string): string {
     .replace(/"/g, '&quot;');
 }
 
+// Gabarit commun aux emails de la Communauté, aux couleurs de l'app :
+// terracotta #b3402f, rose clair #fbeeeb, crème #faf6f2, texte #1a1a1a.
+// Tableaux et styles en ligne : seule mise en page que tous les clients mail
+// respectent. Même code dans annonce-vote et resultat-vote (pas d'import
+// partagé entre fonctions).
+export const COULEURS = {
+  terracotta: '#b3402f',
+  roseClair: '#fbeeeb',
+  rosePiste: '#f3d9d3',
+  creme: '#faf6f2',
+  texte: '#1a1a1a',
+  gris: '#555555',
+};
+
+export function gabarit(surtitre: string, titre: string, corps: string, lienDesinscription: string): string {
+  const c = COULEURS;
+  return `<div style="background:${c.creme};padding:24px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:${c.texte}">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;margin:0 auto;border-collapse:separate;border-radius:14px;overflow:hidden;background:#ffffff">
+  <tr><td style="background:${c.terracotta};padding:22px 28px">
+    <div style="font-family:Georgia,'Times New Roman',serif;font-size:30px;line-height:1;color:#ffffff">Anecto</div>
+    <div style="font-size:12px;letter-spacing:1px;text-transform:uppercase;color:${c.roseClair};margin-top:8px">${surtitre}</div>
+  </td></tr>
+  <tr><td style="padding:28px 28px 30px">
+    <div style="font-size:22px;font-weight:700;line-height:1.3;margin-bottom:6px">${titre}</div>
+    <div style="width:44px;height:4px;background:${c.terracotta};border-radius:2px;margin-bottom:18px"></div>
+    ${corps}
+  </td></tr>
+</table>
+<p style="max-width:520px;margin:16px auto 0;font-size:12px;line-height:1.5;color:#666;text-align:center">
+  Tu reçois cet e-mail car tu as un compte Anecto.
+  <a href="${echapper(lienDesinscription)}" style="color:${c.terracotta}">Ne plus recevoir les annonces de vote</a>
+</p>
+</div>`;
+}
+
+/** Encadré rose à liseré terracotta. */
+export function encadre(contenu: string): string {
+  return `<div style="background:${COULEURS.roseClair};border-left:4px solid ${COULEURS.terracotta};border-radius:8px;padding:12px 14px;margin:0 0 12px;font-size:15px;line-height:1.55;color:#333">${contenu}</div>`;
+}
+
 /** Options triées du plus voté au moins voté. */
 export function trier(options: OptionResultat[]): OptionResultat[] {
   return [...options].sort((a, b) => b.pourcentage - a.pourcentage);
@@ -59,33 +99,26 @@ export function messageResultat(
     `Ne plus recevoir les annonces de vote : ${lienDesinscription}`,
   ].join('\n');
 
-  const p = 'font-size:15px;line-height:1.55;color:#333;margin:0 0 14px';
-  const lignes = suivantes
-    .map(
-      (o) =>
-        `<div style="font-size:15px;color:#444;margin:4px 0">${echapper(o.libelle)} : ${o.pourcentage} %</div>`
-    )
-    .join('\n');
-
-  const html = `<div style="background:#f3efeb;padding:24px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1a1a1a">
-<div style="max-width:520px;margin:0 auto;background:#fff;border-radius:12px;padding:32px 28px">
-  <div style="font-family:Georgia,'Times New Roman',serif;font-size:26px;color:#a8402f;margin-bottom:16px">Anecto</div>
-  <div style="font-size:22px;font-weight:700;margin-bottom:12px">${titre}</div>
-  <p style="${p}">${merci}</p>
-  <div style="padding:12px 14px;border:1px solid #e2ddd8;border-radius:10px;margin:0 0 18px">
-    <div style="font-size:17px;font-weight:700;color:#a8402f;margin-bottom:6px">&#129351; ${echapper(gagnante.libelle)} : ${gagnante.pourcentage} %</div>
-    ${lignes}
-  </div>
-  <p style="${p}"><strong>Ce qui change :</strong> ${change}</p>
-  <p style="${p}"><strong>Quand ?</strong> ${quand}</p>
-  ${rappel ? `<p style="${p}">${echapper(rappel)}</p>` : ''}
-  <p style="font-size:14px;line-height:1.55;color:#444;margin:0">Une idée ? Propose-la dans l'onglet <strong>Communauté</strong>.</p>
-</div>
-<p style="max-width:520px;margin:16px auto 0;font-size:12px;line-height:1.5;color:#666;text-align:center">
-  Tu reçois cet e-mail car tu as un compte Anecto.
-  <a href="${echapper(lienDesinscription)}" style="color:#b3402f">Ne plus recevoir les annonces de vote</a>
-</p>
-</div>`;
+  const c = COULEURS;
+  const barre = (o: OptionResultat, gagne: boolean) => `<tr><td style="padding:0 0 12px">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
+        <td style="font-size:15px;${gagne ? `font-weight:700;color:${c.terracotta}` : `color:${c.texte}`}">${gagne ? '&#129351; ' : ''}${echapper(o.libelle)}</td>
+        <td align="right" style="font-size:15px;font-weight:700;color:${gagne ? c.terracotta : c.gris}">${o.pourcentage} %</td>
+      </tr></table>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:6px;background:${c.roseClair};border-radius:5px"><tr>
+        ${o.pourcentage > 0 ? `<td width="${o.pourcentage}%" style="height:10px;line-height:10px;font-size:0;background:${gagne ? c.terracotta : c.rosePiste};border-radius:5px">&nbsp;</td>` : ''}
+        ${o.pourcentage < 100 ? '<td style="height:10px;line-height:10px;font-size:0">&nbsp;</td>' : ''}
+      </tr></table>
+    </td></tr>`;
+  const resultats = `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 18px">${[gagnante, ...suivantes].map((o, i) => barre(o, i === 0)).join('')}</table>`;
+  const p = `font-size:15px;line-height:1.55;color:#333;margin:0 0 14px`;
+  const corps = `<p style="${p}">${merci}</p>
+    ${resultats}
+    ${encadre(`<strong style="color:${c.terracotta}">Ce qui change</strong><br>${change.charAt(0).toUpperCase()}${change.slice(1)}`)}
+    ${encadre(`<strong style="color:${c.terracotta}">Quand ?</strong><br>${quand}`)}
+    ${rappel ? `<p style="${p};margin-top:18px">${echapper(rappel)}</p>` : ''}
+    <p style="font-size:14px;line-height:1.55;color:#444;margin:0">Une idée ? Propose-la dans l'onglet <strong style="color:${c.terracotta}">Communauté</strong>.</p>`;
+  const html = gabarit(`Communauté · Vote n°${numero}`, titre, corps, lienDesinscription);
 
   return { sujet, texte, html };
 }
