@@ -11,7 +11,12 @@ export interface CampagneAnnonce {
   numero: number;
   fin: string; // ISO
   options: OptionAnnonce[];
+  /** Gagnante du vote précédent, livrée : annoncée avant le nouveau vote. */
+  nouveaute?: { libelle: string; numeroVote: number } | null;
 }
+
+export const LIEN_APP_STORE = 'https://apps.apple.com/fr/app/anecto/id6804257118';
+export const LIEN_GOOGLE_PLAY = 'https://play.google.com/store/apps/details?id=fr.anecto.app';
 
 const MOIS = [
   'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
@@ -85,6 +90,12 @@ function enumererOu(mots: string[]): string {
 
 export function messagePush(c: CampagneAnnonce): { title: string; body: string } {
   const choix = enumererOu(c.options.map((o) => o.libelle.toLowerCase()));
+  if (c.nouveaute) {
+    return {
+      title: `Nouveau dans Anecto : ${c.nouveaute.libelle.toLowerCase()}`,
+      body: `Mets à jour l'app pour en profiter. Et choisis la suite : ${choix} ? Vote ouvert jusqu'au ${dernierJour(c.fin)}.`,
+    };
+  }
   return {
     title: 'À toi de choisir la prochaine nouveauté',
     body: `${choix.charAt(0).toUpperCase()}${choix.slice(1)} ? Le vote est ouvert jusqu'au ${dernierJour(c.fin)}.`,
@@ -97,12 +108,23 @@ export function messageEmail(
 ): { sujet: string; texte: string; html: string } {
   const jusquau = dernierJour(c.fin);
   const premier = c.numero === 1;
-  const sujet = "Anecto : à toi de choisir la prochaine nouveauté";
+  const n = c.nouveaute;
+  const sujet = n
+    ? `Anecto : ${n.libelle.toLowerCase()}, c'est disponible ! Et un nouveau vote`
+    : "Anecto : à toi de choisir la prochaine nouveauté";
+  const titreNouveaute = n ? "C'est disponible !" : '';
+  const texteNouveaute = n
+    ? `« ${n.libelle} » est arrivé dans Anecto. Vous l'aviez choisi au vote n°${n.numeroVote} : merci !`
+    : '';
+  const miseAJour = "Pour en profiter, mets à jour Anecto depuis l'App Store ou Google Play.";
   const titre = premier ? 'Le premier vote est ouvert' : 'Un nouveau vote est ouvert';
   const intro =
     "Anecto grandit grâce à vous. Tous les 14 jours, vous choisissez la prochaine fonctionnalité. Celle qui arrive en tête est développée en priorité.";
 
   const texte = [
+    ...(n
+      ? [titreNouveaute, '', texteNouveaute, miseAJour, `App Store : ${LIEN_APP_STORE}`, `Google Play : ${LIEN_GOOGLE_PLAY}`, '', '']
+      : []),
     titre,
     '',
     intro,
@@ -131,12 +153,31 @@ export function messageEmail(
     )
     .join('\n');
 
-  const corps = `<p style="font-size:15px;line-height:1.55;color:#333;margin:0 0 18px">${intro}</p>
+  const bouton = (lien: string, libelle: string) =>
+    `<a href="${lien}" style="display:inline-block;background:#ffffff;color:${k.terracotta};border:2px solid ${k.terracotta};font-size:14px;font-weight:700;text-decoration:none;border-radius:20px;padding:8px 16px;margin:0 6px 6px 0">${libelle}</a>`;
+  const blocNouveaute = n
+    ? `<div style="background:${k.terracotta};border-radius:12px;padding:18px 18px 14px;margin:0 0 26px;color:#ffffff">
+    <div style="font-size:12px;letter-spacing:1px;text-transform:uppercase;color:${k.roseClair}">Nouveauté</div>
+    <div style="font-size:20px;font-weight:700;margin:4px 0 8px">${titreNouveaute}</div>
+    <p style="font-size:15px;line-height:1.55;margin:0 0 8px">${echapper(texteNouveaute)}</p>
+    <p style="font-size:15px;line-height:1.55;margin:0 0 12px">${miseAJour}</p>
+    ${bouton(LIEN_APP_STORE, 'App Store')}${bouton(LIEN_GOOGLE_PLAY, 'Google Play')}
+  </div>
+  <div style="font-size:20px;font-weight:700;line-height:1.3;margin:0 0 6px">${titre}</div>
+  <div style="width:44px;height:4px;background:${k.terracotta};border-radius:2px;margin-bottom:16px"></div>`
+    : '';
+  const corps = `${blocNouveaute}<p style="font-size:15px;line-height:1.55;color:#333;margin:0 0 18px">${intro}</p>
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:separate">${options}</table>
   <p style="font-size:15px;line-height:1.55;color:#333;margin:10px 0 6px">Pour voter, ouvre Anecto et va dans l'onglet <strong style="color:${k.terracotta}">Communauté</strong>.</p>
   <p style="font-size:14px;line-height:1.55;color:#444;margin:0 0 18px">Une autre idée ? Propose-la dans l'app, elle pourra figurer au prochain vote.</p>
   <div style="display:inline-block;background:${k.terracotta};color:#ffffff;font-size:14px;font-weight:600;border-radius:20px;padding:8px 16px">Vote ouvert jusqu'au ${jusquau}</div>`;
-  const html = gabarit(`Communauté · Vote n°${c.numero}`, titre, corps, lienDesinscription);
+  // Avec une nouveauté, le grand titre l'annonce ; celui du vote passe dans le corps.
+  const html = gabarit(
+    `Communauté · Vote n°${c.numero}`,
+    n ? `${echapper(n.libelle)} : c'est là !` : titre,
+    corps,
+    lienDesinscription
+  );
 
   return { sujet, texte, html };
 }

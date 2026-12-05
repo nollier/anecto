@@ -48,7 +48,21 @@ async function lireCampagne(
     .single();
   if (error) throw error;
   const options = [...((data as any).options_vote ?? [])].sort((a, b) => a.ordre - b.ordre);
-  return { numero: (data as any).numero, fin: (data as any).fin, options };
+  const numero = (data as any).numero as number;
+
+  // La gagnante du vote précédent, si elle est livrée (`communaute.mjs
+  // livree`) : l'email l'annonce avant le nouveau vote.
+  let nouveaute: CampagneAnnonce['nouveaute'] = null;
+  const { data: livree, error: e2 } = await supabase
+    .from('options_vote')
+    .select('libelle, livree_at, campagnes_vote!inner (numero)')
+    .eq('campagnes_vote.numero', numero - 1)
+    .not('livree_at', 'is', null)
+    .limit(1);
+  if (e2) throw e2;
+  if (livree && livree.length > 0) nouveaute = { libelle: (livree[0] as any).libelle, numeroVote: numero - 1 };
+
+  return { numero, fin: (data as any).fin, options, nouveaute };
 }
 
 async function marquer(
