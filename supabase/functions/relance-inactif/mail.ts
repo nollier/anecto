@@ -32,13 +32,6 @@ export function lireReglages(): Reglages | null {
 }
 
 /**
- * Ouvre une connexion et rend une fonction d'envoi réutilisable.
- *
- * Une seule connexion pour tout le lot : rouvrir une session TLS par
- * destinataire ferait passer un envoi de cinquante messages pour une attaque
- * aux yeux de la plupart des serveurs.
- */
-/**
  * Sujet encodé selon la RFC 2047, en mots base64 de 75 caractères au plus.
  *
  * Laissé à denomailer, un sujet accentué et long était encodé en un seul mot
@@ -73,6 +66,13 @@ function encoderSujet(sujet: string): string {
   return (debut.trim() === '' ? ' ' : debut) + mots.join(' ');
 }
 
+/**
+ * Ouvre une connexion et rend une fonction d'envoi réutilisable.
+ *
+ * Une seule connexion pour tout le lot : rouvrir une session TLS par
+ * destinataire ferait passer un envoi de cinquante messages pour une attaque
+ * aux yeux de la plupart des serveurs.
+ */
 export async function ouvrirEnvoi(reglages: Reglages) {
   const client = new SMTPClient({
     connection: {
