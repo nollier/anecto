@@ -44,6 +44,11 @@ verify_jwt = false
 [functions.relance-retard]
 verify_jwt = false
 
+# Relance « Ton anecdote t'attend » (push + email), appelée par pg_cron avec
+# le secret admin.
+[functions.relance-inactif]
+verify_jwt = false
+
 [functions.prevenir-voisines]
 verify_jwt = false
 
