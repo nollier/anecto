@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Image, Linking, StyleSheet, Text, View } from 'react-native';
 import { Anecdote } from '../types';
 import { renduImage } from '../lib/imageAnecdote';
@@ -6,42 +6,70 @@ import { renduImage } from '../lib/imageAnecdote';
 /**
  * Photo en fin d'anecdote, sous le texte, si une image est publiée.
  *
- * Rien n'est réservé quand il n'y en a pas : la page ne bouge pas. Quand il
- * y en a une, le cadre a un ratio fixe avant même le chargement, le texte
- * alternatif est celui de la base, et le crédit sous la photo ouvre la page
- * du fichier. `Image` vient de React Native : `expo-image` n'est pas dans le
- * binaire publié, et l'ajouter exigerait un build des magasins.
+ * Rien n'est affiché tant que la vignette n'a pas été obtenue : ni cadre
+ * vide, ni crédit sans photo. Si le téléchargement échoue, le bloc entier
+ * disparaît. Le texte alternatif est celui de la base, et le crédit sous la
+ * photo ouvre la page du fichier.
+ *
+ * Wikimedia répond 403 aux clients sans User-Agent identifiable (celui
+ * d'okhttp sur Android est refusé) : on envoie le même que les fonctions.
+ * `Image` vient de React Native : `expo-image` n'est pas dans le binaire
+ * publié, et l'ajouter exigerait un build des magasins.
  */
+export const ENTETES_IMAGE = {
+  'User-Agent': 'Anecto/1.0 (https://github.com/nollier/anecto)',
+};
+
+type Etat = 'chargement' | 'prete' | 'echec';
+
 export default function ImageAnecdote({ anecdote }: { anecdote: Anecdote }) {
   const rendu = renduImage(anecdote);
-  const [echec, setEchec] = useState(false);
-  if (!rendu) return null;
+  const url = rendu?.url ?? null;
+  const [etat, setEtat] = useState<Etat>('chargement');
+
+  // On vérifie que la vignette répond avant de montrer quoi que ce soit.
+  useEffect(() => {
+    if (!url) return;
+    let actif = true;
+    setEtat('chargement');
+    Image.getSizeWithHeaders(
+      url,
+      ENTETES_IMAGE,
+      () => actif && setEtat('prete'),
+      () => actif && setEtat('echec'),
+    );
+    return () => {
+      actif = false;
+    };
+  }, [url]);
+
+  if (!rendu || etat !== 'prete') return null;
 
   return (
     <View style={styles.bloc}>
       <View style={[styles.cadre, { aspectRatio: rendu.ratio }]}>
-        {echec ? (
-          <View style={styles.secours}>
-            <Text style={styles.secoursTexte}>Image indisponible</Text>
-          </View>
-        ) : (
-          <Image
-            source={{ uri: rendu.url, cache: 'force-cache' }}
-            style={styles.image}
-            resizeMode="cover"
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel={rendu.alt}
-            progressiveRenderingEnabled
-            fadeDuration={200}
-            onError={() => setEchec(true)}
-          />
-        )}
+        <Image
+          source={{
+            uri: rendu.url,
+            headers: ENTETES_IMAGE,
+            cache: 'force-cache',
+          }}
+          style={styles.image}
+          resizeMode='cover'
+          accessible
+          accessibilityRole='image'
+          accessibilityLabel={rendu.alt}
+          progressiveRenderingEnabled
+          fadeDuration={200}
+          onError={() => setEtat('echec')}
+        />
       </View>
-      {rendu.legende ? <Text style={styles.legende}>{rendu.legende}</Text> : null}
+      {rendu.legende ? (
+        <Text style={styles.legende}>{rendu.legende}</Text>
+      ) : null}
       <Text
         style={styles.credit}
-        accessibilityRole="link"
+        accessibilityRole='link'
         onPress={() => Linking.openURL(rendu.urlSource)}
       >
         {rendu.credit}
@@ -63,13 +91,6 @@ const styles = StyleSheet.create({
   // Position absolue : la hauteur vient du ratio du cadre, pas du fichier,
   // donc le texte ne bouge pas pendant le chargement.
   image: { ...StyleSheet.absoluteFillObject },
-  secours: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 16,
-  },
-  secoursTexte: { fontSize: 15, color: '#666' },
   legende: {
     marginTop: 8,
     fontSize: 14,
