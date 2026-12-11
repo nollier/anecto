@@ -2,7 +2,8 @@
 // image, avec leur consigne d'image. Rien n'est écrit.
 //
 // GET /functions/v1/export-images-muse?token=...&page=1
-// Le jeton est le secret MUSE_EXPORT_TOKEN. Le changer coupe l'accès.
+// Le jeton est vérifié par son empreinte SHA-256 (TOKEN_SHA256), ou par le
+// secret MUSE_EXPORT_TOKEN s'il est défini. Changer l'empreinte coupe l'accès.
 // Les résultats de Muse repassent par un humain avant tout import.
 
 import { createClient } from 'npm:@supabase/supabase-js@^2';
@@ -10,6 +11,7 @@ import { createClient } from 'npm:@supabase/supabase-js@^2';
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const TOKEN = Deno.env.get('MUSE_EXPORT_TOKEN');
+const TOKEN_SHA256 = 'eb30bffd233f90260d2cdf0f7f4a622a5ff62fd276550cd797796afaa226943f';
 const PAR_PAGE = 20;
 
 function json(body: unknown, status = 200): Response {
@@ -26,11 +28,19 @@ function egal(a: string, b: string): boolean {
   return diff === 0;
 }
 
+async function sha256(texte: string): Promise<string> {
+  const octets = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texte));
+  return Array.from(new Uint8Array(octets), (o) => o.toString(16).padStart(2, '0')).join('');
+}
+
 Deno.serve(async (req) => {
   if (req.method !== 'GET') return json({ error: 'Méthode non supportée.' }, 405);
   const url = new URL(req.url);
   const fourni = url.searchParams.get('token') ?? req.headers.get('x-muse-token') ?? '';
-  if (!TOKEN || TOKEN.length < 24 || !egal(fourni, TOKEN)) {
+  const autorise = TOKEN && TOKEN.length >= 24
+    ? egal(fourni, TOKEN)
+    : fourni.length >= 24 && egal(await sha256(fourni), TOKEN_SHA256);
+  if (!autorise) {
     return json({ error: 'Non autorisé.' }, 401);
   }
 
