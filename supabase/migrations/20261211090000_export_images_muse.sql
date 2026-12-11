@@ -17,10 +17,10 @@ as $$
       from public.anecdotes a
       left join public.consignes_image c on c.anecdote_id = a.id
      where a.status = 'validated'
-       -- Liste figée au 11/12/2026 : les imports faits pendant le travail de
-       -- Muse ne décalent pas ses pages.
+       -- Deuxième passage : anecdotes sans aucune image au 11/12/2026 09:12 UTC.
+       -- Liste figée pour que les imports ne décalent pas les pages.
        and not exists (select 1 from public.anecdote_images i
-                        where i.anecdote_id = a.id and i.created_at < '2026-12-11')
+                        where i.anecdote_id = a.id and i.created_at < '2026-12-11 09:12:00+00')
   )
   select jsonb_build_object(
     'total', (select count(*) from cibles),
