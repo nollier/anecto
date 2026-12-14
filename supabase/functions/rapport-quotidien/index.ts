@@ -112,6 +112,8 @@ interface Suivi {
   };
   a_relire: Array<{ id: string; ville: string; titre: string; lien?: string }>;
   nouveaux_comptes: Array<{ email: string | null; ville: string | null }>;
+  /** Créneaux de 15 min des dernières 24 h sans ligne dans notification_runs. */
+  creneaux_notifications_manquants?: number;
 }
 
 /** Le solde du compte DeepSeek ce matin, et ce qu'il a perdu depuis la veille. */
@@ -200,7 +202,10 @@ function argent(n: number, devise: string): string {
 }
 
 /** Les lignes texte du suivi, reprises telles quelles dans le HTML. */
-function lignesSuivi(s: Suivi | null, solde: Solde | null): { comptes: string[]; deepseek: string[]; relire: string[] } {
+function lignesSuivi(
+  s: Suivi | null,
+  solde: Solde | null
+): { comptes: string[]; deepseek: string[]; relire: string[]; notifications: string | null } {
   const comptes = (s?.nouveaux_comptes ?? []).map((c) => `${c.email ?? 'compte sans adresse'}${c.ville ? ` (${c.ville})` : ''}`);
   const d = s?.deepseek;
   const deepseek: string[] = [];
@@ -222,7 +227,12 @@ function lignesSuivi(s: Suivi | null, solde: Solde | null): { comptes: string[];
     deepseek.push('Solde indisponible ce matin.');
   }
   const relire = (s?.a_relire ?? []).map((a) => `${a.ville} — ${a.titre}${a.lien ? ` : ${a.lien}` : ''}`);
-  return { comptes, deepseek, relire };
+  const manquants = s?.creneaux_notifications_manquants;
+  const notifications =
+    typeof manquants === 'number'
+      ? `Notifications : ${manquants} ${accord(manquants, 'créneau', 'créneaux')} de 15 min sans passage sur 24 h${manquants > 0 ? ' ⚠' : ''}.`
+      : null;
+  return { comptes, deepseek, relire, notifications };
 }
 
 function corps(r: Rapport, c: Controle | null, s: Suivi | null, solde: Solde | null): { texte: string; html: string } {
@@ -356,6 +366,10 @@ function corps(r: Rapport, c: Controle | null, s: Suivi | null, solde: Solde | n
       `À relire (${suivi.relire.length}) : le vérificateur doute, tout le reste est conforme.`,
       ...suivi.relire.map((l) => `  ${l}`)
     );
+  }
+
+  if (suivi.notifications) {
+    lignes.push('', suivi.notifications);
   }
 
   if (suivi.deepseek.length > 0) {
@@ -535,6 +549,10 @@ function corps(r: Rapport, c: Controle | null, s: Suivi | null, solde: Solde | n
   </div>`
       : '';
 
+  const notificationsHtml = suivi.notifications
+    ? `<p style="font-size:14px;color:${(s?.creneaux_notifications_manquants ?? 0) > 0 ? '#b3402f' : '#666'};margin:16px 0">${echapper(suivi.notifications)}</p>`
+    : '';
+
   const deepseekHtml =
     suivi.deepseek.length > 0
       ? `<div style="background:#f7f7f7;border-left:3px solid #444;padding:16px 18px;margin:24px 0">
@@ -601,6 +619,7 @@ function corps(r: Rapport, c: Controle | null, s: Suivi | null, solde: Solde | n
 
   ${relireHtml}
 
+  ${notificationsHtml}
   ${deepseekHtml}
 
   <div style="border-top:1px solid #eee;padding-top:16px;margin-top:24px">
