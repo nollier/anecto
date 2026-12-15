@@ -195,6 +195,24 @@ function ajouterFichier(noms: string[], brut: string) {
 }
 
 /**
+ * Vignette d'un fichier Commons nommé par une source (l'image de tête d'un
+ * article Wikipédia cité). Le fichier vient de la source : pas de contrôle
+ * de correspondance par le titre, mais les mêmes règles de licence et de poids.
+ */
+export function vignetteCommons(
+  nom: string,
+  alt: string,
+  ville: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ImageProposee | null> {
+  return meilleureVignette(nom.replace(/^(File|Fichier):/i, '').trim(), alt, fetchImpl, {
+    controleCommons: false,
+    libelle: null,
+    ville,
+  });
+}
+
+/**
  * 480 px d'abord. Trop lourd : 400, puis 320. Licence refusée, ou fichier
  * qui ne correspond pas au lieu : on ne réessaie pas plus petit.
  */

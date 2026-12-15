@@ -30,6 +30,8 @@ export const LICENCES_AFFICHABLES = [
   'CC BY-SA 3.0',
   'CC BY-SA 4.0',
   'Domaine public',
+  // Photo d'une notice Mérimée (POP), montrée avec son crédit exact.
+  'Droits réservés',
 ] as const;
 
 const LICENCES = new Set<string>(LICENCES_AFFICHABLES);
@@ -41,7 +43,7 @@ export interface RenduImage {
   url: string;
   alt: string;
   credit: string;
-  /** Page du fichier sur Commons (`commons.wikimedia.org/wiki/File:…`). */
+  /** Page du fichier sur Commons, ou notice Mérimée sur pop.culture.gouv.fr. */
   urlSource: string;
   /** Légende humaine, ou null. On n'en fabrique pas une à partir de `type_vue`. */
   legende: string | null;
@@ -49,11 +51,13 @@ export interface RenduImage {
   ratio: number;
 }
 
-const HOTES_VIGNETTE = new Set(['upload.wikimedia.org', 'thumb.wikimedia.org']);
+export const HOTE_IMAGES_POP = 'popcorn-prd-perf-assets.s3.gra.io.cloud.ovh.net';
+
+const HOTES_VIGNETTE = new Set(['upload.wikimedia.org', 'thumb.wikimedia.org', HOTE_IMAGES_POP]);
 
 /**
- * Vignette Wikimedia : https, hôte exact. Même règle que
- * `urlVignetteAutorisee` dans la fonction image-anecdote.
+ * Vignette Wikimedia ou photo POP : https, hôte exact. Même règle que la
+ * contrainte SQL `anecdote_images_url_https`.
  */
 export function urlVignetteAutorisee(url: string): boolean {
   try {
@@ -72,7 +76,23 @@ function pageFichier(url: string): boolean {
     const u = new URL(url);
     if (u.protocol !== 'https:') return false;
     if (u.username || u.password) return false;
-    return u.hostname === 'commons.wikimedia.org' && u.pathname.startsWith('/wiki/File:');
+    if (u.hostname === 'commons.wikimedia.org') return u.pathname.startsWith('/wiki/File:');
+    return noticePop(url);
+  } catch {
+    return false;
+  }
+}
+
+function noticePop(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return (
+      u.protocol === 'https:' &&
+      !u.username &&
+      !u.password &&
+      u.hostname === 'www.pop.culture.gouv.fr' &&
+      /^\/notice\/merimee\/[A-Z0-9]+$/.test(u.pathname)
+    );
   } catch {
     return false;
   }
@@ -82,8 +102,12 @@ export function licenceAffichable(licence: string | null | undefined): boolean {
   return !!licence && LICENCES.has(licence);
 }
 
-/** « Photo : Jeanne Dupont, CC BY-SA 4.0, Wikimedia Commons » */
-export function formaterCredit(auteur: string, licence: string): string {
+/**
+ * « Photo : Jeanne Dupont, CC BY-SA 4.0, Wikimedia Commons »
+ * « Photo : © Inventaire général, ADAGP, base Mérimée (POP) »
+ */
+export function formaterCredit(auteur: string, licence: string, urlSource = ''): string {
+  if (noticePop(urlSource)) return `Photo : ${auteur}, base Mérimée (POP)`;
   return `Photo : ${auteur}, ${licence}, Wikimedia Commons`;
 }
 
@@ -116,7 +140,7 @@ export function renduImage(anecdote: {
   return {
     url: image.url,
     alt: image.texte_alternatif.trim(),
-    credit: formaterCredit(image.auteur.trim(), image.licence),
+    credit: formaterCredit(image.auteur.trim(), image.licence, image.url_source),
     urlSource: image.url_source,
     legende,
     ratio: RATIO_CADRE,
