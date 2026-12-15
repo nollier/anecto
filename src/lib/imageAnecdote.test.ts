@@ -116,3 +116,22 @@ test('avant la migration, l’absence de table n’est pas une panne d’histori
   assert.equal(tableImagesAbsente('relation "anecdote_images" does not exist'), true);
   assert.equal(tableImagesAbsente('JWT expired'), false);
 });
+
+test('photo de notice Mérimée (POP) : affichée avec son crédit et la notice', () => {
+  const pop: PhotoAnecdote = {
+    url: 'https://popcorn-prd-perf-assets.s3.gra.io.cloud.ovh.net/memoire/IVR53_19963500693X/IVR53_19963500693X_P.JPG',
+    largeur: 472,
+    hauteur: 512,
+    auteur: '© Inventaire général, ADAGP',
+    licence: 'Droits réservés',
+    url_source: 'https://www.pop.culture.gouv.fr/notice/merimee/IA35000153',
+    texte_alternatif: 'Villa Ker Zon, Saint-Malo',
+    statut: 'publiee',
+  };
+  const rendu = renduImage({ image: pop });
+  assert.equal(rendu?.credit, 'Photo : © Inventaire général, ADAGP, base Mérimée (POP)');
+  assert.equal(rendu?.urlSource, pop.url_source);
+  // Autre hôte ou autre page source : rien.
+  assert.equal(imagePubliee({ ...pop, url: 'https://exemple.fr/memoire/X.JPG' }), null);
+  assert.equal(imagePubliee({ ...pop, url_source: 'https://exemple.fr/notice/merimee/IA35000153' }), null);
+});

@@ -154,7 +154,7 @@ export interface EntiteWikidata {
 export function simplifier(texte: string): string {
   return texte
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
 }
 
