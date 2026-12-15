@@ -12,6 +12,12 @@
 // Mérimée, image de tête de l'article Wikipédia, voir source.ts). Celle-ci
 // est enregistrée directement en `publiee`.
 //
+// `{ anecdoteId, candidats: true }` rend les deux candidates (Commons et
+// source) avec un lien `apercu` pour regarder chacune, sans rien écrire dans
+// `anecdote_images` : c'est ce qu'utilise
+// la session Claude Code planifiée qui choisit l'image avant publication
+// (migration `20261216090000_image_avant_publication`).
+//
 // Pas de cron. Ne pas déployer cette fonction tant que les migrations
 // `20261130170000_image_facultative` et
 // `20261130193000_image_correspondance_lieu` et `20261215120000_image_source`
@@ -20,7 +26,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@^2';
 import { corsHeaders, fail, json } from './http.ts';
 import { statutAEnregistrer, texteAlternatif } from './commons.ts';
-import { imageDeLaSource } from './source.ts';
+import { HOTE_IMAGES_POP, imageDeLaSource } from './source.ts';
 import { proposerImage, type ContexteImage } from './recherche.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -95,6 +101,34 @@ Deno.serve(async (req) => {
   if (!anecdote) return fail('Anecdote introuvable.', 404);
   if (anecdote.status === 'rejected') return fail('Anecdote rejetée.', 409);
 
+  // Candidats : l'image Commons et celle de la source, avec un lien pour
+  // regarder chacune, sans rien enregistrer. C'est ce que lit la session Claude Code
+  // qui choisit l'image avant publication (Wikimedia la bloque, pas Supabase).
+  if (body.candidats === true) {
+    const ctx: ContexteImage = {
+      ville: anecdote.city,
+      titre: anecdote.title,
+      monument: anecdote.monument,
+      wikidataQid: anecdote.wikidata_qid,
+      textes: textesDuLieu(anecdote),
+    };
+    const alt = texteAlternatif(anecdote.city, anecdote.title);
+    const [commons, source] = await Promise.all([
+      proposerImage(ctx).catch(() => null),
+      imageDeLaSource(anecdote.sources, { ville: anecdote.city, alt }).catch(() => null),
+    ]);
+    const [apercuCommons, apercuSource] = await Promise.all([
+      commons ? apercu(supabase, commons.url, `${anecdoteId}/commons`) : Promise.resolve(null),
+      source ? apercu(supabase, source.url, `${anecdoteId}/source`) : Promise.resolve(null),
+    ]);
+    return json({
+      ville: anecdote.city,
+      anecdoteId,
+      commons: commons ? { ...commons, apercu: apercuCommons } : null,
+      source: source ? { ...source, apercu: apercuSource } : null,
+    });
+  }
+
   try {
     return json(await traiter(supabase, anecdote, enregistrer));
   } catch (err) {
@@ -104,6 +138,39 @@ Deno.serve(async (req) => {
 });
 
 class ErreurEcriture extends Error {}
+
+const POIDS_MAX_APERCU = 300_000;
+const BUCKET_APERCUS = 'apercus';
+
+/**
+ * Lien vers l'image pour la regarder. Les sessions Claude Code ne peuvent pas
+ * télécharger Wikimedia (429) : la vignette est copiée dans le bucket privé
+ * `apercus` et on rend un lien signé d'une heure. Les photos POP se
+ * téléchargent directement : on rend leur URL.
+ */
+// deno-lint-ignore no-explicit-any
+async function apercu(supabase: any, url: string, chemin: string): Promise<string | null> {
+  if (url.includes(`${HOTE_IMAGES_POP}/`)) return url;
+  try {
+    const res = await fetch(url, {
+      headers: { 'User-Agent': 'Anecto/1.0 (https://github.com/nollier/anecto)', Accept: 'image/jpeg,image/png,image/*' },
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!res.ok) return null;
+    const mime = (res.headers.get('content-type') ?? '').split(';')[0].trim();
+    if (!mime.startsWith('image/')) return null;
+    const octets = new Uint8Array(await res.arrayBuffer());
+    if (octets.length === 0 || octets.length > POIDS_MAX_APERCU) return null;
+    const { error } = await supabase.storage
+      .from(BUCKET_APERCUS)
+      .upload(chemin, octets, { contentType: mime, upsert: true });
+    if (error) return null;
+    const { data } = await supabase.storage.from(BUCKET_APERCUS).createSignedUrl(chemin, 3600);
+    return data?.signedUrl ?? null;
+  } catch {
+    return null;
+  }
+}
 
 // deno-lint-ignore no-explicit-any
 async function traiter(supabase: any, anecdote: Anecdote, enregistrer: boolean) {
