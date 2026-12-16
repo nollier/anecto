@@ -1,3 +1,7 @@
+<!DOCTYPE html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Anecto — l'anecdote du jour sur ta ville</title>
 <meta name="description" content="Quelqu'un vous a partagé une anecdote Anecto. Créez votre compte gratuit pour recevoir chaque jour une anecdote vraie et vérifiée sur votre ville.">
 <meta property="og:title" content="Anecto — une anecdote vraie sur ta ville, chaque jour">
@@ -47,11 +51,16 @@
     font-size: 16px;
     line-height: 1.65;
     margin: 0;
-    padding: clamp(2rem, 6vw, 5rem) 1.25rem 6rem;
+    padding: clamp(1.25rem, 5vw, 4rem) 1.25rem 6rem;
     -webkit-font-smoothing: antialiased;
   }
 
   .page { max-width: var(--mesure); margin: 0 auto; display: flex; flex-direction: column; gap: 3rem; }
+
+  /* Haut de page : ce qu'on voit sans défiler. Titre court, puis les deux
+     boutons, assez grands pour un pouce. */
+  .haut { display: flex; flex-direction: column; gap: 1.25rem; }
+  .haut .chapo { font-size: 1rem; }
 
   .eyebrow {
     font-size: 0.6875rem;
@@ -67,7 +76,7 @@
   h1 {
     font-family: 'Instrument Serif', Georgia, serif;
     font-weight: 400;
-    font-size: clamp(2.5rem, 8vw, 3.75rem);
+    font-size: clamp(2.1rem, 8vw, 3.5rem);
     line-height: 1.02;
     letter-spacing: -0.01em;
     margin: 0;
@@ -117,26 +126,32 @@
   a { color: var(--brique); text-underline-offset: 0.15em; }
   a:focus-visible { outline: 2px solid var(--brique); outline-offset: 3px; border-radius: 2px; }
 
-  .magasins { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+  .magasins { display: flex; flex-direction: column; gap: 0.75rem; }
 
   .magasin {
-    flex: 1 1 12rem;
     display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    padding: 0.9rem 1.1rem;
-    border: 1px solid var(--filet);
-    border-radius: 12px;
-    background: var(--surface);
-    color: var(--encre);
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 4.5rem;
+    padding: 0.9rem 1.4rem;
+    border-radius: 16px;
+    background: var(--encre);
+    color: var(--papier);
     text-decoration: none;
-    transition: border-color 0.15s ease;
+    transition: transform 0.1s ease, opacity 0.15s ease;
   }
-  .magasin:hover { border-color: var(--brique); }
-  .magasin .quoi { font-size: 0.6875rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--grave); font-weight: 700; }
-  .magasin .ou { font-weight: 700; font-size: 1.0625rem; }
+  .magasin:hover { opacity: 0.9; }
+  .magasin:active { transform: scale(0.98); }
+  .magasin:focus-visible { outline: 3px solid var(--brique); outline-offset: 3px; }
+  .magasin .texte { display: flex; flex-direction: column; line-height: 1.2; }
+  .magasin .quoi { font-weight: 700; font-size: 1.375rem; }
+  .magasin .ou { font-size: 0.9375rem; opacity: 0.75; }
+  .magasin .fleche { font-size: 1.5rem; flex: none; }
+  /* La plateforme détectée passe en tête, en couleur de marque. */
+  .magasin.detecte { background: var(--brique); color: #fff; order: -1; }
 
-  .code-invitation { margin: -1.5rem 0 0; font-size: 0.9375rem; color: var(--grave); }
+  .code-invitation { margin: 0; font-size: 0.9375rem; color: var(--grave); }
   .code-invitation strong { color: var(--encre); letter-spacing: 0.12em; }
 
   footer {
@@ -149,29 +164,35 @@
 
 <div class="page">
 
-  <header>
-    <p class="eyebrow">Anecto</p>
-    <h1 id="titre">L'anecdote qu'on vient de vous envoyer vient d'ici</h1>
-    <p class="chapo">Anecto envoie chaque jour une anecdote vraie et vérifiée sur votre ville. Une seule, à l'heure que vous choisissez. Le compte est gratuit, et c'est lui qui garde le fil de ce que vous avez lu.</p>
-  </header>
+  <div class="haut">
+    <header>
+      <p class="eyebrow">Anecto · gratuit, sans publicité</p>
+      <h1 id="titre">L'anecdote qu'on vient de vous envoyer vient d'ici</h1>
+      <p class="chapo">Sourcée, vérifiée, une seule par jour. Choisissez votre téléphone :</p>
+    </header>
 
-  <div class="magasins">
-    <!-- Les deux liens se déduisent des identifiants de publication : le nom
-         de paquet côté Play, l'identifiant attribué par Apple côté App Store. -->
-    <a class="magasin" id="play" href="https://play.google.com/store/apps/details?id=fr.anecto.app">
-      <span class="quoi">Android</span>
-      <span class="ou">Google Play</span>
-    </a>
-    <a class="magasin" id="appstore" href="https://apps.apple.com/fr/app/anecto/id6804257118">
-      <span class="quoi">iPhone</span>
-      <span class="ou">App Store</span>
-    </a>
+    <div class="magasins">
+      <!-- Les deux liens se déduisent des identifiants de publication : le nom
+           de paquet côté Play, l'identifiant attribué par Apple côté App Store. -->
+      <a class="magasin" id="appstore" href="https://apps.apple.com/fr/app/anecto/id6804257118">
+        <span class="texte"><span class="quoi">iPhone</span><span class="ou">Télécharger sur l'App Store</span></span>
+        <span class="fleche" aria-hidden="true">→</span>
+      </a>
+      <a class="magasin" id="play" href="https://play.google.com/store/apps/details?id=fr.anecto.app">
+        <span class="texte"><span class="quoi">Android</span><span class="ou">Disponible sur Google Play</span></span>
+        <span class="fleche" aria-hidden="true">→</span>
+      </a>
+    </div>
+
+    <!-- Visible seulement quand le lien porte un code : sur iPhone, l'App
+         Store ne transmet rien à l'app, c'est la seule façon de rattacher le
+         nouveau lecteur à celui qui l'a invité. -->
+    <p class="code-invitation" id="invitation" hidden>Sur iPhone, après l'installation, saisissez le code <strong id="code"></strong> dans les Réglages de l'app : la personne qui vous l'a envoyé saura que vous l'avez rejointe.</p>
   </div>
 
-  <!-- Visible seulement quand le lien porte un code : sur iPhone, l'App
-       Store ne transmet rien à l'app, c'est la seule façon de rattacher le
-       nouveau lecteur à celui qui l'a invité. -->
-  <p class="code-invitation" id="invitation" hidden>Sur iPhone, après l'installation, saisissez le code <strong id="code"></strong> dans les Réglages de l'app : la personne qui vous l'a envoyé saura que vous l'avez rejointe.</p>
+  <section>
+    <p>Anecto envoie chaque jour une anecdote vraie et vérifiée sur votre ville. Une seule, à l'heure que vous choisissez. Le compte est gratuit, et c'est lui qui garde le fil de ce que vous avez lu.</p>
+  </section>
 
   <div class="essentiel">
     <h2>Pourquoi un compte</h2>
@@ -270,6 +291,10 @@
 
     var appstore = document.getElementById('appstore');
     if (APPLE_PT) appstore.href += '?pt=' + APPLE_PT + '&ct=' + (src || 'site') + '&mt=8';
+
+    // Le bouton de l'appareil du visiteur passe en tête et en couleur.
+    if (plateforme === 'ios') appstore.classList.add('detecte');
+    if (plateforme === 'android') play.classList.add('detecte');
 
     if (code) {
       document.getElementById('code').textContent = code;
