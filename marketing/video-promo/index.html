@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#f5ede3;font-family:Inter,sans-serif;color:#1a1a1a}
+#stage{position:absolute;inset:0;overflow:hidden;background:radial-gradient(circle at 50% 35%,#fbf6f0 0%,#f2e7da 70%,#ecdccb 100%)}
+.abs{position:absolute}
+/* captions */
+.cap{position:absolute;left:70px;right:70px;top:150px;text-align:center;font-family:'Inter Display';font-weight:800;font-size:104px;line-height:1.02;letter-spacing:-3px;color:#1f1a17;opacity:0}
+.cap b{color:#b3402f;font-weight:900}
+.cap small{display:block;margin-top:22px;font-family:Inter;font-weight:600;font-size:40px;letter-spacing:-.5px;color:#6b5d53}
+/* phone */
+#phone{position:absolute;left:230px;top:520px;width:620px;height:1290px;border-radius:92px;background:#141210;padding:18px;box-shadow:0 60px 120px -30px rgba(70,35,15,.45),0 0 0 3px #3a332e inset}
+#screen{position:relative;width:100%;height:100%;border-radius:76px;overflow:hidden;background:#fff}
+#island{position:absolute;left:50%;top:22px;width:170px;height:48px;margin-left:-85px;border-radius:30px;background:#000;z-index:50}
+.view{position:absolute;inset:0;opacity:0}
+.status{position:absolute;left:0;right:0;top:0;height:90px;display:flex;justify-content:space-between;align-items:center;padding:12px 60px 0;font-weight:700;font-size:26px;z-index:40}
+/* lock */
+#lock{z-index:1;background:linear-gradient(170deg,#5a2a1c 0%,#8d3d26 40%,#c7643f 75%,#e2a072 100%);color:#fff}
+#lock .date{position:absolute;top:150px;width:100%;text-align:center;font-size:28px;font-weight:600;opacity:.9}
+#lock .time{position:absolute;top:180px;width:100%;text-align:center;font-family:'Inter Display';font-size:170px;font-weight:700;letter-spacing:-4px}
+#notif{position:absolute;left:22px;right:22px;top:470px;border-radius:36px;background:rgba(250,244,238,.93);color:#1a1a1a;padding:24px 26px;display:flex;gap:20px;box-shadow:0 20px 40px rgba(0,0,0,.25)}
+#notif img{width:66px;height:66px;border-radius:16px;background:#fff;padding:8px;object-fit:contain}
+#notif .h{display:flex;justify-content:space-between;font-size:20px;color:#777;font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+#notif .t{font-size:25px;font-weight:700;margin-top:6px;line-height:1.2}
+#notif .b{font-size:23px;line-height:1.3;margin-top:4px;color:#333}
+/* anecdote */
+#app{background:#fff;z-index:2}
+#app .inner{position:absolute;left:44px;right:44px;top:110px}
+.streak{font-size:25px;font-weight:700;color:#b3402f}
+.meta{margin-top:22px;font-size:21px;font-weight:600;color:#888}
+.titre{margin-top:14px;font-size:38px;line-height:1.2;font-weight:800;letter-spacing:-.5px}
+.titre span{opacity:0;display:inline-block}
+.badge{display:inline-flex;align-items:center;gap:8px;margin-top:22px;padding:8px 16px;border-radius:10px;background:#fbeeeb;color:#b3402f;font-weight:700;font-size:21px}
+.corps p{font-size:23px;line-height:1.55;color:#333;margin-top:22px;opacity:0}
+.source{margin-top:24px;font-size:19px;color:#888;opacity:0}
+.source u{color:#b3402f}
+#fin{position:absolute;left:30px;right:30px;bottom:150px;border-radius:26px;background:#faf6f2;border:2px solid #efe4da;padding:26px;text-align:center;opacity:0}
+#fin .a{font-size:27px;font-weight:800}
+#fin .b{font-size:21px;color:#6b6b6b;margin-top:6px}
+#prog{position:absolute;left:0;top:0;height:8px;background:#b3402f;width:0;z-index:45}
+.tabs{position:absolute;left:0;right:0;bottom:0;height:120px;border-top:1px solid #eee;background:#fff;display:flex;justify-content:space-around;padding-top:18px;font-size:17px;font-weight:600;color:#999;z-index:30}
+.tabs div{text-align:center;width:25%}
+.tabs i{display:block;width:30px;height:30px;margin:0 auto 6px;border-radius:8px;background:#ccc}
+.tabs .on{color:#b3402f}.tabs .on i{background:#b3402f}
+/* vote */
+#vote{background:#fff;z-index:3}
+#vote .inner{position:absolute;left:40px;right:40px;top:110px}
+.v-sur{font-size:20px;font-weight:600;color:#6b6b6b}
+.v-titre{font-size:40px;line-height:1.15;font-weight:800;margin-top:8px}
+.v-intro{font-size:22px;line-height:1.4;color:#444;margin-top:10px}
+.v-q{font-size:25px;font-weight:800;margin-top:30px}
+.opt{display:flex;gap:18px;align-items:center;margin-top:16px;padding:22px;border:2px solid #e2ddd8;border-radius:18px}
+.opt .r{flex:none;width:32px;height:32px;border-radius:50%;border:3px solid #b5aca4;display:flex;align-items:center;justify-content:center}
+.opt .r i{width:16px;height:16px;border-radius:50%;background:#b3402f;transform:scale(0)}
+.opt .l{font-size:23px;font-weight:700}
+.opt .d{font-size:18px;line-height:1.3;color:#666;margin-top:4px}
+.opt.sel{border-color:#b3402f;background:#fdf7f5}
+.opt.sel .r{border-color:#b3402f}
+.btn{margin-top:26px;height:76px;border-radius:16px;background:#222;color:#fff;font-size:25px;font-weight:700;display:flex;align-items:center;justify-content:center;opacity:.4}
+.idee{margin-top:22px;padding:20px;border:2px dashed #c9c2bb;border-radius:18px;font-size:21px;font-weight:700}
+.idee span{display:block;font-size:17px;font-weight:500;color:#6b6b6b;margin-top:4px}
+/* touch */
+.touch{position:absolute;width:90px;height:90px;margin:-45px 0 0 -45px;border-radius:50%;background:rgba(40,40,40,.28);border:3px solid rgba(255,255,255,.85);opacity:0;z-index:60}
+/* stamps */
+.stamp{position:absolute;padding:20px 44px;border:9px solid #b3402f;border-radius:24px;background:#fffaf5;color:#b3402f;font-family:'Inter Display';font-weight:900;font-size:120px;letter-spacing:-3px;opacity:0;box-shadow:0 30px 60px -20px rgba(120,40,20,.5);z-index:80}
+/* intro */
+#intro{position:absolute;inset:0;background:#b3402f;z-index:100;display:flex;flex-direction:column;justify-content:center;align-items:center;color:#fff;text-align:center}
+#intro .w{font-family:'Inter Display';font-weight:900;font-size:150px;line-height:1;letter-spacing:-5px;opacity:0}
+#intro .w.c{color:#ffd9c2}
+/* outro */
+#outro{position:absolute;inset:0;background:#f5ede3;z-index:120;opacity:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#outro img{width:230px}
+#outro .nom{font-family:'Liberation Serif',serif;font-size:190px;color:#a8402f;margin-top:10px;letter-spacing:-2px}
+#outro .tag{font-family:'Inter Display';font-weight:800;font-size:60px;line-height:1.1;letter-spacing:-1.5px;margin:30px 90px 0;color:#1f1a17}
+#outro .pills{display:flex;gap:18px;margin-top:56px}
+#outro .pill{padding:18px 30px;border-radius:999px;background:#b3402f;color:#fff;font-weight:800;font-size:38px}
+#outro .store{margin-top:56px;font-size:36px;font-weight:600;color:#6b5d53}
+#outro .store b{color:#1f1a17}
+</style></head><body>
+<div id="stage">
+  <div class="cap" id="c1">1 anecdote<br><b>par jour</b><small>sur ta ville, à l'heure de ton choix</small></div>
+  <div class="cap" id="c2"><b>2 minutes</b><br>de lecture<small>vraie, sourcée, vérifiable</small></div>
+  <div class="cap" id="c3">Tu lis.<br><b>C'est tout.</b><small>pas de fil infini</small></div>
+  <div class="cap" id="c4">La communauté<br><b>vote</b><small>la prochaine fonctionnalité</small></div>
+
+  <div id="phone"><div id="screen">
+    <div id="island"></div>
+    <!-- lock -->
+    <div class="view" id="lock">
+      <div class="status"><span>08:00</span><span>5G ▮</span></div>
+      <div class="date">mercredi 16 décembre</div>
+      <div class="time">08:00</div>
+      <div id="notif">
+        <img src="pin.png">
+        <div style="flex:1">
+          <div class="h"><span>Anecto</span><span>maintenant</span></div>
+          <div class="t">Ton anecdote du jour sur Bordeaux</div>
+          <div class="b">Aujourd'hui, on découvre « Les momies de Saint-Michel ».</div>
+        </div>
+      </div>
+    </div>
+    <!-- anecdote -->
+    <div class="view" id="app">
+      <div id="prog"></div>
+      <div class="status"><span>08:00</span><span>5G ▮</span></div>
+      <div class="inner" id="appInner">
+        <div class="streak">🔥 9 jours d'affilée</div>
+        <div class="meta">📖 Anecdote du jour · Bordeaux · 1791–1990</div>
+        <div class="titre" id="titre"></div>
+        <div class="badge" id="badge">⏱ 2 min de lecture</div>
+        <div class="corps">
+          <p>En 1791, le directoire du département ordonne de supprimer le vieux cimetière qui entoure l'église Saint-Michel. En vidant les tombes, les fossoyeurs découvrent plusieurs dizaines de corps qui ne sont pas devenus des squelettes.</p>
+          <p>La peau, parfois même les dents, sont encore là. On les appelle bientôt les « momies de Saint-Michel ».</p>
+        </div>
+        <div class="source">Source : <u>Wikipédia</u></div>
+      </div>
+      <div id="fin"><div class="a">✓ Lu. À demain !</div><div class="b">Ta prochaine anecdote arrive demain à 8 h</div></div>
+      <div class="tabs"><div class="on"><i></i>Aujourd'hui</div><div><i></i>Historique</div><div><i></i>Communauté</div><div><i></i>Réglages</div></div>
+    </div>
+    <!-- vote -->
+    <div class="view" id="vote">
+      <div class="status"><span>08:03</span><span>5G ▮</span></div>
+      <div class="inner">
+        <div class="v-sur">Vote de la communauté</div>
+        <div class="v-titre">Faites le prochain Anecto</div>
+        <div class="v-intro">La fonctionnalité la plus votée sera développée en priorité.</div>
+        <div class="v-q">Que voulez-vous en priorité ?</div>
+        <div class="opt" id="o1"><div class="r"><i></i></div><div><div class="l">Suivre 2 villes</div><div class="d">Une anecdote de ta ville et une d'une autre ville</div></div></div>
+        <div class="opt" id="o2"><div class="r"><i></i></div><div><div class="l">Des images dans les anecdotes</div><div class="d">Une photo du lieu quand une image libre existe</div></div></div>
+        <div class="opt" id="o3"><div class="r"><i></i></div><div><div class="l">Sauvegarder mes favorites</div><div class="d">Garder les anecdotes que tu préfères</div></div></div>
+        <div class="btn" id="btn">Voter</div>
+        <div class="idee">＋ Autre chose ? Propose ton idée<span>Les meilleures passent au vote suivant</span></div>
+      </div>
+      <div class="tabs"><div><i></i>Aujourd'hui</div><div><i></i>Historique</div><div class="on"><i></i>Communauté</div><div><i></i>Réglages</div></div>
+    </div>
+    <div class="touch" id="touch"></div>
+  </div></div>
+
+  <div class="stamp" id="s1">0 scroll</div>
+  <div class="stamp" id="s2">0 pub</div>
+
+  <div id="intro">
+    <div class="w" id="w1">Tu connais</div>
+    <div class="w" id="w2">vraiment</div>
+    <div class="w c" id="w3">ta ville ?</div>
+  </div>
+
+  <div id="outro">
+    <img src="pin.png" id="opin">
+    <div class="nom" id="onom">Anecto</div>
+    <div class="tag" id="otag">Une anecdote vraie sur ta ville, chaque jour.</div>
+    <div class="pills" id="opills"><div class="pill">1 / jour</div><div class="pill">2 min</div><div class="pill">0 pub</div></div>
+    <div class="store" id="ostore"><b>Gratuit</b> sur App Store et Google Play</div>
+  </div>
+</div>
+<script>
+const TITRE="Sous le clocher de Saint-Michel, des morts sortis de l'ancien cimetière restent exposés aux visiteurs pendant près de deux siècles";
+document.getElementById('titre').innerHTML=TITRE.split(' ').map(w=>'<span>'+w+'&nbsp;</span>').join('');
+const $=id=>document.getElementById(id);
+const cl=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const p=(t,a,b)=>cl((t-a)/(b-a));
+const eo=x=>1-Math.pow(1-x,3);
+const eio=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+const eb=x=>{const c1=1.70158,c3=c1+1;return 1+c3*Math.pow(x-1,3)+c1*Math.pow(x-1,2)};
+function setT(el,o,tf){el.style.opacity=o;if(tf!==undefined)el.style.transform=tf;}
+function cap(id,t,a,b){const i=eo(p(t,a,a+.45)),o=1-p(t,b-.3,b);setT($(id),Math.min(i,o),`translateY(${(1-i)*60-(1-o)*30}px)`);}
+function touch(t,at,x,y){const k=p(t,at-.25,at+.35);const el=$('touch');if(k>0&&k<1){el.style.left=x+'px';el.style.top=y+'px';const s=k<.4?1-.25*(k/.4):.75+.6*((k-.4)/.6);el.style.opacity=k<.4?k/.4:1-(k-.4)/.6;el.style.transform=`scale(${s})`;return true}return false}
+function render(t){
+  // intro
+  ['w1','w2','w3'].forEach((w,i)=>{const k=eb(p(t,.15+i*.35,.55+i*.35));setT($(w),cl(k*1.5),`scale(${.6+.4*k}) translateY(${(1-k)*40}px)`)});
+  const out=eio(p(t,2.25,2.8));$('intro').style.transform=`translateY(${-out*1920}px)`;
+  // phone entry + global gentle float
+  const pin=eo(p(t,2.4,3.1));
+  let ph=`translateY(${(1-pin)*900}px) rotate(${(1-pin)*8}deg)`;
+  // zoom-ish punch on scene change
+  const punch=Math.sin(p(t,5.9,6.4)*Math.PI)*.03+Math.sin(p(t,13.3,13.8)*Math.PI)*.03;
+  ph+=` scale(${1+punch})`;
+  $('phone').style.transform=ph;
+  // captions
+  cap('c1',t,2.9,6.0);cap('c2',t,6.2,10.1);cap('c3',t,10.3,13.3);cap('c4',t,13.5,17.0);
+  // views
+  const a1=eio(p(t,5.9,6.3)), a2=eio(p(t,13.3,13.7));
+  setT($('lock'),t<6.3?1:0,`translateX(${-a1*30}%)`);
+  setT($('app'),t>=5.9&&t<13.7?1:0,`translateX(${(1-a1)*100-a2*30}%)`);
+  setT($('vote'),t>=13.3?1:0,`translateX(${(1-a2)*100}%)`);
+  // notification
+  const n=eb(p(t,3.5,4.1));const nz=p(t,5.6,6.1);
+  setT($('notif'),cl(n*1.4)*(1-nz),`translateY(${(1-n)*-260}px) scale(${1+nz*.1})`);
+  let touched=touch(t,5.45,300,570);
+  // anecdote
+  const words=$('titre').children;for(let i=0;i<words.length;i++){const k=eo(p(t,6.3+i*.05,6.6+i*.05));setT(words[i],k,`translateY(${(1-k)*14}px)`)}
+  const bd=eb(p(t,7.5,7.9));setT($('badge'),cl(bd*1.3),`scale(${.5+.5*bd})`);
+  const ps=document.querySelectorAll('.corps p');ps.forEach((e,i)=>{const k=eo(p(t,8.0+i*.5,8.5+i*.5));setT(e,k,`translateY(${(1-k)*20}px)`)});
+  setT(document.querySelector('.source'),p(t,9.0,9.4));
+  $('prog').style.width=(eio(p(t,6.4,10.6))*100)+'%';
+  const f=eb(p(t,10.4,10.9));setT($('fin'),cl(f*1.3),`translateY(${(1-f)*80}px)`);
+  $('appInner').style.filter=`blur(${p(t,10.4,10.9)*3}px)`;$('appInner').style.opacity=1-.35*p(t,10.4,10.9);
+  // stamps
+  const s1=p(t,10.7,11.0),s2=p(t,11.2,11.5);const so=1-p(t,13.0,13.3);
+  setT($('s1'),cl(s1*3)*so,`rotate(-8deg) scale(${2.4-1.4*eo(s1)})`);$('s1').style.left='80px';$('s1').style.top='900px';
+  setT($('s2'),cl(s2*3)*so,`rotate(6deg) scale(${2.4-1.4*eo(s2)})`);$('s2').style.left='520px';$('s2').style.top='1230px';
+  // screen shake on stamp impact
+  const sh=(Math.exp(-p(t,11.0,11.25)*5)*(t>11.0&&t<11.25)+Math.exp(-p(t,11.5,11.75)*5)*(t>11.5&&t<11.75))*10;
+  $('stage').style.transform=`translate(${Math.sin(t*90)*sh}px,${Math.cos(t*70)*sh}px)`;
+  // vote
+  const sel=t>=14.9;$('o2').classList.toggle('sel',sel);
+  $('o2').querySelector('.r i').style.transform=`scale(${eb(p(t,14.9,15.2))})`;
+  $('btn').style.opacity=sel?1:.4;
+  const voted=t>=16.0;$('btn').textContent=voted?'✓ Vote enregistré':'Voter';$('btn').style.background=voted?'#1d6b4f':'#222';
+  $('btn').style.transform=`scale(${1-.05*Math.sin(p(t,15.85,16.15)*Math.PI)})`;
+  if(!touched)touched=touch(t,14.85,330,506);
+  if(!touched)touched=touch(t,15.95,300,741);
+  if(!touched)$('touch').style.opacity=0;
+  // outro
+  const oo=eio(p(t,17.1,17.6));$('outro').style.opacity=oo;$('outro').style.transform=`scale(${1.08-.08*oo})`;
+  const lp=eb(p(t,17.4,17.9));setT($('opin'),cl(lp*1.5),`translateY(${(1-lp)*-200}px) scale(${.6+.4*lp})`);
+  const nm=eo(p(t,17.7,18.1));setT($('onom'),nm,`translateY(${(1-nm)*40}px)`);
+  const tg=eo(p(t,18.1,18.5));setT($('otag'),tg,`translateY(${(1-tg)*40}px)`);
+  const pl=$('opills').children;for(let i=0;i<pl.length;i++){const k=eb(p(t,18.6+i*.18,18.95+i*.18));setT(pl[i],cl(k*1.4),`scale(${k})`)}
+  const st=eo(p(t,19.4,19.8));setT($('ostore'),st,`translateY(${(1-st)*30}px)`);
+}
+window.render=render;render(0);
+</script></body></html>
