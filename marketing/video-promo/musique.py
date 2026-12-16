@@ -5,18 +5,22 @@ montée 0-2,5 s, drop à 2,5 s (arrivée du téléphone), impacts sur les tampon
 « 0 scroll » / « 0 pub », accord final à 17,2 s.
 Usage : python3 musique.py sortie.wav
 """
+import os
 import sys
 import numpy as np
 from scipy.signal import butter, sosfilt
 from scipy.io import wavfile
 
 SR = 48000
-DUREE = 21.0
+S = float(os.environ.get('SCALE', '1'))      # accélération du montage
+PUNCH = os.environ.get('PUNCH') == '1'        # version plus percutante
+T = lambda x: x / S
+DUREE = T(21.0)
 N = int(SR * DUREE)
-BPM = 120
+BPM = int(os.environ.get('BPM', '120'))
 BEAT = 60 / BPM
-T0 = 2.5          # premier temps du drop
-FIN = 17.2        # début de l'outro
+T0 = T(2.5)         # premier temps du drop
+FIN = T(17.2)       # début de l'outro
 rng = np.random.default_rng(7)
 
 L = np.zeros(N)
@@ -61,7 +65,7 @@ def kick():
     f = 45 + 110 * np.exp(-t / 0.035)
     s = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.16)
     s += 0.3 * filt(rng.standard_normal(n), 3000, 'high') * np.exp(-t / 0.004)
-    return np.tanh(1.6 * s)
+    return np.tanh((2.4 if PUNCH else 1.6) * s)
 
 
 def clap():
@@ -115,14 +119,14 @@ add(pad_f, 0, 1.1)
 riser = filt(rng.standard_normal(n), 2000, 'high') * np.linspace(0, 1, n) ** 2
 add(riser, 0, 0.4)
 # roulement de clap qui accélère
-t = 1.5
+t = T(1.5)
 pas = 0.125
 while t < T0 - 0.02:
-    add(clap(), t, 0.25 + 0.5 * (t - 1.5))
+    add(clap(), t, 0.25 + 0.5 * (t - T(1.5)) * S)
     t += pas
     pas = max(0.04, pas * 0.82)
 # notes "pluck" sur le titre
-for i, (tt, m) in enumerate([(0.15, 72), (0.5, 76), (0.85, 79)]):
+for i, (tt, m) in enumerate([(T(0.15), 72), (T(0.5), 76), (T(0.85), 79)]):
     nn = int(0.4 * SR)
     p = filt(supersaw([note(m)], 0.4, 3, 0.006), 3500) * env(nn, 0.002, 0.12)
     add(p, tt, 0.6, (-0.3, 0.0, 0.3)[i])
@@ -142,7 +146,7 @@ pump = np.ones(N)  # sidechain sur les nappes et la basse
 def duck(t):
     i = int(t * SR)
     nn = int(0.3 * SR)
-    seg = 1 - 0.75 * np.exp(-np.arange(nn) / SR / 0.07)
+    seg = 1 - (0.88 if PUNCH else 0.75) * np.exp(-np.arange(nn) / SR / 0.07)
     j = min(N, i + nn)
     pump[i:j] = np.minimum(pump[i:j], seg[: j - i])
 
@@ -154,13 +158,16 @@ while True:
     t = T0 + b * BEAT
     if t >= FIN:
         break
-    kick_on = not (12.9 <= t < 13.4)   # petite respiration avant le vote
+    kick_on = not (T(12.9) <= t < T(13.4))   # petite respiration avant le vote
     if kick_on:
-        add(kick(), t, 0.95)
+        add(kick(), t, 1.15 if PUNCH else 0.95)
         duck(t)
     if b % 2 == 1:
-        add(clap(), t, 0.55, 0.1)
+        add(clap(), t, 0.75 if PUNCH else 0.55, 0.1)
     add(hat(), t + BEAT / 2, 0.22, 0.35)
+    if PUNCH:
+        add(hat(), t + BEAT / 4, 0.1, -0.3)
+        add(hat(), t + 3 * BEAT / 4, 0.1, 0.3)
     if b % 4 == 3:
         add(hat(True), t + BEAT / 2, 0.12, -0.35)
     # basse en croches sur les contretemps
@@ -168,7 +175,9 @@ while True:
     for k, off in enumerate((0.25, 0.5, 0.75)):
         nn = int(0.2 * SR)
         f = note(root + (12 if k == 1 else 0))
-        bs = filt(saw(f, nn) + 0.5 * saw(f, nn, 0.004), 900) * env(nn, 0.003, 0.12)
+        bs = filt(saw(f, nn) + 0.5 * saw(f, nn, 0.004), 1300 if PUNCH else 900)
+        if PUNCH:
+            bs = np.tanh(2.5 * bs) * env(nn, 0.003, 0.12)
         i = int((t + off * BEAT) * SR)
         if i + nn < N:
             basse[i:i + nn] += bs
@@ -198,7 +207,7 @@ add(nappes * pump * g, 0, 0.5, 0)
 add(nappes * pump * g, 0.012, 0.18, 0.6)   # léger élargissement stéréo
 
 # --- Impacts des tampons « 0 scroll » / « 0 pub »
-for ti in (10.92, 11.42):
+for ti in (T(10.92), T(11.42)):
     nb = int(0.8 * SR)
     tb = np.arange(nb) / SR
     hit = np.sin(2 * np.pi * np.cumsum(50 + 90 * np.exp(-tb / 0.03)) / SR) * np.exp(-tb / 0.25)
@@ -206,7 +215,7 @@ for ti in (10.92, 11.42):
     add(np.tanh(2 * hit), ti, 0.8)
 
 # --- Swoosh des transitions d'écran
-for ts in (5.85, 13.25):
+for ts in (T(5.85), T(13.25)):
     nb = int(0.5 * SR)
     sw = filt(rng.standard_normal(nb), [800, 6000], 'band') * np.sin(np.linspace(0, np.pi, nb)) ** 2
     add(sw, ts, 0.3, -0.4)
@@ -225,7 +234,7 @@ for i, m in enumerate([84, 88, 91, 96]):          # petites cloches sur le logo
     nn = int(0.8 * SR)
     tt = np.arange(nn) / SR
     cl = (np.sin(2 * np.pi * note(m) * tt) + 0.3 * np.sin(2 * np.pi * note(m) * 2.01 * tt)) * np.exp(-tt / 0.3)
-    add(cl, 18.6 + i * 0.18, 0.18, (-0.4, -0.1, 0.1, 0.4)[i])
+    add(cl, T(18.6) + i * 0.18, 0.18, (-0.4, -0.1, 0.1, 0.4)[i])
 
 # fondu de sortie et normalisation
 fade = np.ones(N)
