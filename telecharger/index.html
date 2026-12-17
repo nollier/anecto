@@ -146,8 +146,10 @@
   .magasin .quoi { font-weight: 700; font-size: 1.375rem; }
   .magasin .ou { font-size: 0.9375rem; opacity: 0.75; }
   .magasin .fleche { font-size: 1.5rem; flex: none; }
-  /* La plateforme détectée passe en tête, en couleur de marque. */
-  .magasin.detecte { background: var(--brique); color: #fff; order: -1; }
+  /* iPhone toujours en couleur de marque, Android toujours en noir. */
+  #appstore { background: var(--brique); color: #fff; }
+  /* La plateforme détectée passe en tête. */
+  .magasin.detecte { order: -1; }
 
   .code-invitation { margin: 0; font-size: 0.9375rem; color: var(--grave); }
   .code-invitation strong { color: var(--encre); letter-spacing: 0.12em; }
@@ -284,7 +286,7 @@
     var appstore = document.getElementById('appstore');
     if (APPLE_PT) appstore.href += '?pt=' + APPLE_PT + '&ct=' + (src || 'site') + '&mt=8';
 
-    // Le bouton de l'appareil du visiteur passe en tête et en couleur.
+    // Le bouton de l'appareil du visiteur passe en tête.
     if (plateforme === 'ios') appstore.classList.add('detecte');
     if (plateforme === 'android') play.classList.add('detecte');
 
