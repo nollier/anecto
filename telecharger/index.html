@@ -2,14 +2,83 @@
 <html lang="fr">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Anecto — l'anecdote du jour sur ta ville</title>
-<meta name="description" content="Quelqu'un vous a partagé une anecdote Anecto. Créez votre compte gratuit pour recevoir chaque jour une anecdote vraie et vérifiée sur votre ville.">
-<meta property="og:title" content="Anecto — une anecdote vraie sur ta ville, chaque jour">
-<meta property="og:description" content="Une anecdote par jour, sourcée et vérifiable. Compte gratuit, sans publicité.">
+<title>Télécharge l'app Anecto, gratuite et sans pub</title>
+<meta name="description" content="Chaque jour, une anecdote vraie et sourcée sur ta ville. Gratuit, sans pub. Disponible sur l'App Store et Google Play.">
+<meta property="og:title" content="Télécharge l'app Anecto">
+<meta property="og:description" content="Chaque jour, une anecdote vraie et sourcée sur ta ville. Gratuit, sans pub.">
 <meta property="og:type" content="website">
-<link rel="preconnect" href="https://fonts.googleapis.com">
+
+<script>
+  // Compte la visite (même compteur qu'avant, rien d'ajouté), puis envoie le
+  // téléphone directement sur son store. `?noredirect=1` coupe la redirection
+  // pour tester la page. Sur ordinateur, la page s'affiche normalement.
+  //
+  // Le compteur part avant la redirection : `keepalive` laisse la requête
+  // aboutir même quand la page est quittée aussitôt.
+  (function () {
+    var SUPABASE_URL = 'https://swvhclxwchrhyhtrvmhb.supabase.co';
+    // Clé publique, la même qu'embarque l'app : elle n'ouvre au rôle anonyme
+    // que l'enregistrement d'une visite.
+    var CLE_PUBLIQUE = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN3dmhjbHh3Y2hyaHlodHJ2bWhiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY2MzIzMzksImV4cCI6MjEwMjIwODMzOX0.ym_dMS-lZicochqxlZRqdPR8eK2oOx139pTnKdyutms';
+    var APP_STORE = 'https://apps.apple.com/fr/app/anecto/id6804257118';
+    var PLAY = 'https://play.google.com/store/apps/details?id=fr.anecto.app';
+
+    var params = new URLSearchParams(location.search);
+    var src = (params.get('src') || '').toLowerCase();
+    var code = (params.get('p') || '').toUpperCase();
+    if (!/^[a-z0-9_-]{1,32}$/.test(src)) src = '';
+    if (!/^[A-HJKMNP-Z2-9]{6}$/.test(code)) code = '';
+
+    var ua = navigator.userAgent || '';
+    var isIOS = /iPhone|iPad|iPod/i.test(ua) ||
+                (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+    var isAndroid = /Android/i.test(ua);
+    var plateforme = isAndroid ? 'android' : isIOS ? 'ios' : 'autre';
+
+    // Google Play rend `referrer` à l'app au premier lancement : la source
+    // (et le code de parrainage) y voyagent. Pour la pub Meta, on retrouve
+    // exactement utm_source=meta et utm_campaign=anecto_test.
+    var referent = 'utm_source=' + (src || 'site') +
+      (src === 'meta' ? '&utm_campaign=anecto_test' : '&utm_medium=lien') +
+      (code ? '&anecto_code=' + code : '');
+    var playUrl = PLAY + '&referrer=' + encodeURIComponent(referent);
+
+    window.ANECTO = { src: src, code: code, plateforme: plateforme, appStore: APP_STORE, play: playUrl };
+
+    window.compterAnecto = function (etape) {
+      try {
+        fetch(SUPABASE_URL + '/rest/v1/rpc/enregistrer_visite', {
+          method: 'POST',
+          keepalive: true,
+          headers: {
+            apikey: CLE_PUBLIQUE,
+            Authorization: 'Bearer ' + CLE_PUBLIQUE,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ p_etape: etape, p_source: src || null, p_code: code || null, p_plateforme: plateforme })
+        }).catch(function () {});
+      } catch (e) {}
+    };
+
+    compterAnecto('visite');
+
+    if (params.has('noredirect')) return;
+    // Sur iPhone, un lien de parrainage doit afficher son code avant le
+    // store (l'App Store ne le transmet pas à l'app) : pas de redirection.
+    if (isIOS && !code) {
+      document.documentElement.className = 'redirection';
+      location.replace(APP_STORE);
+    } else if (isAndroid) {
+      document.documentElement.className = 'redirection';
+      location.replace(playUrl);
+    }
+  })();
+</script>
+
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;700;800&display=swap">
+<!-- Police chargée sans bloquer l'affichage : le texte paraît tout de suite
+     en police système, puis bascule en Public Sans. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;700;800&display=swap" media="print" onload="this.media='all'">
 
 <style>
   :root {
@@ -21,9 +90,8 @@
     --surface: #faf8f6;
     --mesure: 34rem;
   }
-
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
+    :root {
       --papier: #131211;
       --encre: #ece8e3;
       --brique: #e08268;
@@ -33,91 +101,120 @@
     }
   }
 
-  :root[data-theme="dark"] {
-    --papier: #131211;
-    --encre: #ece8e3;
-    --brique: #e08268;
-    --grave: #a09690;
-    --filet: #2c2926;
-    --surface: #1b1917;
-  }
-
   * { box-sizing: border-box; }
 
   body {
     background: var(--papier);
     color: var(--encre);
-    font-family: 'Public Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-family: 'Public Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     font-size: 16px;
-    line-height: 1.65;
+    line-height: 1.6;
     margin: 0;
-    padding: clamp(1.25rem, 5vw, 4rem) 1.25rem 6rem;
+    padding: clamp(1.25rem, 5vw, 3.5rem) 1.25rem 4rem;
     -webkit-font-smoothing: antialiased;
   }
 
   .page { max-width: var(--mesure); margin: 0 auto; display: flex; flex-direction: column; gap: 2.5rem; }
+  p { margin: 0; }
+  a { color: var(--brique); text-underline-offset: 0.15em; }
 
-  /* Haut de page : ce qu'on voit sans défiler. Titre court, puis les deux
-     boutons, assez grands pour un pouce. */
-  .haut { display: flex; flex-direction: column; gap: 1.25rem; }
-  .haut .chapo { font-size: 1rem; }
+  .haut { display: flex; flex-direction: column; gap: 1.1rem; }
 
-  .eyebrow {
-    font-size: 0.6875rem;
-    font-weight: 700;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--brique);
-    margin: 0;
-  }
-
-  header { display: flex; flex-direction: column; gap: 0.75rem; }
+  .marque { font-weight: 800; font-size: 1rem; letter-spacing: -0.01em; color: var(--brique); }
 
   h1 {
     font-weight: 800;
-    font-size: clamp(1.9rem, 7.5vw, 3rem);
-    line-height: 1.08;
+    font-size: clamp(2.1rem, 9vw, 3rem);
+    line-height: 1.05;
     letter-spacing: -0.03em;
     margin: 0;
-    text-wrap: balance;
   }
 
-  .chapo { color: var(--grave); margin: 0; font-size: 1.0625rem; }
+  .chapo { font-size: 1.125rem; color: var(--grave); }
 
-  p, li { margin: 0; }
-
-  a { color: var(--brique); text-underline-offset: 0.15em; }
-  a:focus-visible { outline: 2px solid var(--brique); outline-offset: 3px; border-radius: 2px; }
+  /* Visible seulement quand le script lance la redirection. */
+  .attente { display: none; font-size: 0.875rem; color: var(--grave); }
+  .redirection .attente { display: block; }
 
   .magasins { display: flex; flex-direction: column; gap: 0.75rem; }
 
   .magasin {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    min-height: 4.5rem;
-    padding: 0.9rem 1.4rem;
-    border-radius: 16px;
-    background: var(--encre);
-    color: var(--papier);
+    gap: 0.9rem;
+    min-height: 4.25rem;
+    padding: 0.8rem 1.25rem;
+    border-radius: 14px;
+    background: var(--surface);
+    color: var(--encre);
+    border: 1.5px solid var(--filet);
     text-decoration: none;
-    transition: transform 0.1s ease, opacity 0.15s ease;
   }
-  .magasin:hover { opacity: 0.9; }
   .magasin:active { transform: scale(0.98); }
   .magasin:focus-visible { outline: 3px solid var(--brique); outline-offset: 3px; }
-  .magasin .texte { display: flex; flex-direction: column; line-height: 1.2; }
-  .magasin .quoi { font-weight: 700; font-size: 1.375rem; }
-  .magasin .ou { font-size: 0.9375rem; opacity: 0.75; }
-  .magasin .fleche { font-size: 1.5rem; flex: none; }
-  /* iPhone toujours en couleur de marque, Android toujours en noir. */
-  #appstore { background: var(--brique); color: #fff; }
-  /* La plateforme détectée passe en tête. */
-  .magasin.detecte { order: -1; }
+  .magasin svg { width: 1.9rem; height: 1.9rem; flex: none; fill: currentColor; }
+  .magasin .texte { display: flex; flex-direction: column; line-height: 1.15; }
+  .magasin .petit { font-size: 0.8125rem; opacity: 0.8; }
+  .magasin .grand { font-weight: 700; font-size: 1.3rem; }
 
-  .code-invitation { margin: 0; font-size: 0.9375rem; color: var(--grave); }
+  /* Le store du téléphone détecté passe en tête, en couleur de marque.
+     Sans détection (ordinateur), App Store en tête. */
+  .magasin.detecte, .sans-detection #appstore {
+    order: -1;
+    background: var(--brique);
+    border-color: var(--brique);
+    color: #fff;
+  }
+
+  .note { font-size: 0.9375rem; font-weight: 700; }
+  .note .etoiles { color: #d99a1e; letter-spacing: 0.05em; }
+
+  .atouts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+  .atouts li {
+    font-size: 0.875rem;
+    padding: 0.3rem 0.75rem;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--filet);
+  }
+
+  .code-invitation { font-size: 0.9375rem; color: var(--grave); }
   .code-invitation strong { color: var(--encre); letter-spacing: 0.12em; }
+
+  h2 {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--brique);
+    margin: 0 0 1rem;
+  }
+
+  .exemple {
+    background: var(--surface);
+    border: 1px solid var(--filet);
+    border-radius: 16px;
+    padding: 1.4rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+  .exemple .lieu { font-size: 0.8125rem; color: var(--grave); font-weight: 700; }
+  .exemple h3 { font-size: 1.25rem; line-height: 1.25; font-weight: 800; margin: 0; letter-spacing: -0.01em; }
+  .exemple .source { font-size: 0.875rem; color: var(--grave); border-top: 1px solid var(--filet); padding-top: 0.9rem; }
+
+  figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 0.75rem; }
+  figure img {
+    width: 15rem;
+    max-width: 70%;
+    height: auto;
+    border-radius: 22px;
+    border: 1px solid var(--filet);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+  }
+  figcaption { font-size: 0.875rem; color: var(--grave); text-align: center; }
+
+  .bas { display: flex; flex-direction: column; gap: 0.75rem; }
 
   footer {
     border-top: 1px solid var(--filet);
@@ -129,30 +226,60 @@
 
 <div class="page">
 
-  <div class="haut">
-    <header>
-      <p class="eyebrow">Anecto · gratuit, sans publicité</p>
-      <h1>Téléchargez l'app pour recevoir une anecdote sur votre ville, chaque jour</h1>
-      <p class="chapo">Choisissez votre téléphone :</p>
-    </header>
+  <section class="haut">
+    <p class="marque">Anecto</p>
+    <h1>Télécharge l'app Anecto</h1>
+    <p class="chapo">Chaque jour, une anecdote vraie et sourcée sur ta ville. Gratuit, sans pub.</p>
+    <p class="attente" role="status">Redirection vers ton store…</p>
 
     <div class="magasins">
-      <!-- Les deux liens se déduisent des identifiants de publication : le nom
-           de paquet côté Play, l'identifiant attribué par Apple côté App Store. -->
       <a class="magasin" id="appstore" href="https://apps.apple.com/fr/app/anecto/id6804257118">
-        <span class="texte"><span class="quoi">iPhone</span><span class="ou">Télécharger sur l'App Store</span></span>
-        <span class="fleche" aria-hidden="true">→</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.47.83-.72 0-1.82-.81-2.99-.79-1.54.02-2.96.9-3.75 2.27-1.6 2.78-.41 6.89 1.15 9.14.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.77.74 2.98.72 1.23-.02 2.01-1.12 2.76-2.23.87-1.28 1.23-2.52 1.25-2.58-.03-.01-2.39-.92-2.4-3.66zM14.1 5.85c.63-.77 1.06-1.83.94-2.89-.91.04-2.02.61-2.67 1.37-.58.67-1.1 1.76-.96 2.8 1.02.08 2.06-.52 2.69-1.28z"/></svg>
+        <span class="texte"><span class="petit">Télécharger dans</span><span class="grand">l'App Store</span></span>
       </a>
       <a class="magasin" id="play" href="https://play.google.com/store/apps/details?id=fr.anecto.app">
-        <span class="texte"><span class="quoi">Android</span><span class="ou">Disponible sur Google Play</span></span>
-        <span class="fleche" aria-hidden="true">→</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.6 1.8c-.3.3-.5.8-.5 1.4v17.6c0 .6.2 1.1.5 1.4l.1.1 9.9-9.9v-.2L3.7 1.7l-.1.1zm13.3 13.9-3.3-3.3v-.2l3.3-3.3.1.1 3.9 2.2c1.1.6 1.1 1.7 0 2.3l-3.9 2.2h-.1zm-.1.1-3.4-3.4-10 10c.4.4 1 .4 1.7.1l11.7-6.7M16.8 8.2 5.1 1.5c-.7-.4-1.3-.3-1.7.1l10 10 3.4-3.4z"/></svg>
+        <span class="texte"><span class="petit">Disponible sur</span><span class="grand">Google Play</span></span>
       </a>
     </div>
 
-    <!-- Visible seulement quand le lien porte un code : sur iPhone, l'App
-         Store ne transmet rien à l'app, c'est la seule façon de rattacher le
-         nouveau lecteur à celui qui l'a invité. -->
-    <p class="code-invitation" id="invitation" hidden>Sur iPhone, après l'installation, saisissez le code <strong id="code"></strong> dans les Réglages de l'app : la personne qui vous l'a envoyé saura que vous l'avez rejointe.</p>
+    <p class="code-invitation" id="invitation" hidden>Sur iPhone, après l'installation, saisis le code <strong id="code"></strong> dans les Réglages de l'app : la personne qui te l'a envoyé saura que tu l'as rejointe.</p>
+
+    <p class="note"><span class="etoiles" aria-hidden="true">★★★★★</span> 5,0/5 sur l'App Store</p>
+
+    <ul class="atouts">
+      <li>Gratuit</li>
+      <li>Sans publicité</li>
+      <li>Une anecdote par jour, 2 minutes de lecture</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Exemple d'anecdote</h2>
+    <article class="exemple">
+      <p class="lieu">Bordeaux · 1791–1990</p>
+      <h3>Sous le clocher de Saint-Michel, des morts sortis de l'ancien cimetière restent exposés aux visiteurs pendant près de deux siècles</h3>
+      <p>En 1791, le directoire du département ordonne de supprimer le vieux cimetière qui entoure l'église Saint-Michel, à Bordeaux : c'est l'actuelle place Meynard. En vidant les tombes, les fossoyeurs découvrent plusieurs dizaines de corps qui ne sont pas devenus des squelettes. La peau, parfois même les dents, sont encore là. On les appelle bientôt les « momies de Saint-Michel ».</p>
+      <p>Les corps sont rassemblés dans le caveau, sous le clocher isolé de l'église, et dressés debout le long des murs. Le lieu devient une visite incontournable. Le gardien raconte une histoire pour chaque mort : un général tué en duel, un portefaix qui meurt en soulevant une charge énorme, une famille empoisonnée par des champignons. Aucune de ces histoires n'a jamais été prouvée.</p>
+      <p>Les écrivains s'y pressent. Au printemps 1840, Théophile Gautier fait halte à Bordeaux sur la route de l'Espagne. Il descend au caveau et en ressort secoué : « Il n'est jamais sorti de la nuit allemande de plus abominables spectres », écrit-il dans son Voyage en Espagne. En juillet 1843, c'est au tour de Victor Hugo. Le sonneur lève sa lampe au-dessus des têtes, et Hugo note : « Ce n'étaient pas des momies ; c'étaient des fantômes. »</p>
+      <p>Puis vient le temps de l'usure. Exposés à l'air et aux mains des curieux, les corps se dégradent peu à peu. En 1979, la mairie ferme la crypte au public. En 1990, ce qu'il reste des momies quitte Saint-Michel pour être inhumé au cimetière de la Chartreuse.</p>
+      <p>La raison de cette conservation n'a jamais été établie ; l'explication la plus souvent avancée tient à la nature du sol. Au-dessus de l'ancien caveau, la flèche Saint-Michel, haute de 114 mètres, a rouvert ses portes le 13 juin 2026, après plus de quatre ans de fermeture.</p>
+      <p class="source">Source : <a href="https://fr.wikisource.org/wiki/En_voyage,_tome_II_(Hugo,_%C3%A9d._1910)/Alpes_et_Pyr%C3%A9n%C3%A9es/C/3" rel="nofollow noopener">Victor Hugo, En voyage. Alpes et Pyrénées (Wikisource)</a></p>
+    </article>
+  </section>
+
+  <figure>
+    <img src="capture-anecdote.webp" width="480" height="1039" loading="lazy" decoding="async" alt="Écran de l'app Anecto : l'anecdote du jour sur Saint-Malo, avec son titre, son texte et la série de jours d'affilée.">
+    <figcaption>Dans l'app : l'anecdote du jour, sur la ville que tu choisis.</figcaption>
+  </figure>
+
+  <div class="bas magasins" aria-label="Télécharger">
+    <a class="magasin" data-store="appstore" href="https://apps.apple.com/fr/app/anecto/id6804257118">
+      <span class="texte"><span class="petit">iPhone</span><span class="grand">App Store</span></span>
+    </a>
+    <a class="magasin" data-store="play" href="https://play.google.com/store/apps/details?id=fr.anecto.app">
+      <span class="texte"><span class="petit">Android</span><span class="grand">Google Play</span></span>
+    </a>
   </div>
 
   <footer>
@@ -162,77 +289,23 @@
 </div>
 
 <script>
-  // Mesure des visites, et transmission du canal jusqu'à l'app.
-  //
-  // `src` dit d'où vient le visiteur (partage, parrainage, seo-bordeaux,
-  // presse…), `p` le code du lecteur qui l'invite. Les deux sont comptés en
-  // base, sans rien qui identifie le visiteur : ni cookie, ni adresse IP,
-  // seulement la famille d'appareil.
-  //
-  // Ils suivent ensuite le visiteur jusqu'au magasin. Google Play conserve
-  // `referrer` et le rend à l'app au premier lancement ; l'App Store ne rend
-  // rien à l'app, mais range les installations par `ct` dans les statistiques
-  // d'App Store Connect (Acquisition › Liens de campagne), à condition que
-  // `pt`, le jeton du compte développeur, soit renseigné ci-dessous.
   (function () {
-    var SUPABASE_URL = 'https://swvhclxwchrhyhtrvmhb.supabase.co';
-    // Clé publique, la même qu'embarque l'app : elle n'ouvre au rôle anonyme
-    // que l'enregistrement d'une visite.
-    var CLE_PUBLIQUE = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN3dmhjbHh3Y2hyaHlodHJ2bWhiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY2MzIzMzksImV4cCI6MjEwMjIwODMzOX0.ym_dMS-lZicochqxlZRqdPR8eK2oOx139pTnKdyutms';
-    // Jeton fournisseur Apple (App Store Connect › Analytics › Acquisition ›
-    // Générer un lien de campagne). Vide, le lien part sans suivi de campagne.
-    var APPLE_PT = '';
-
-    var params = new URLSearchParams(location.search);
-    var src = (params.get('src') || '').toLowerCase();
-    var code = (params.get('p') || '').toUpperCase();
-    // Mêmes formats que la base : ce qui n'y entre pas n'est ni compté ni
-    // transmis, et n'arrive jamais dans la page.
-    if (!/^[a-z0-9_-]{1,32}$/.test(src)) src = '';
-    if (!/^[A-HJKMNP-Z2-9]{6}$/.test(code)) code = '';
-
-    var ua = navigator.userAgent;
-    var plateforme = /android/i.test(ua)
-      ? 'android'
-      : /iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1)
-        ? 'ios'
-        : 'autre';
-
-    function compter(etape) {
-      try {
-        fetch(SUPABASE_URL + '/rest/v1/rpc/enregistrer_visite', {
-          method: 'POST',
-          // `keepalive` : le clic ouvre le magasin, la page se ferme, et la
-          // requête doit partir quand même.
-          keepalive: true,
-          headers: {
-            apikey: CLE_PUBLIQUE,
-            Authorization: 'Bearer ' + CLE_PUBLIQUE,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ p_etape: etape, p_source: src || null, p_code: code || null, p_plateforme: plateforme })
-        }).catch(function () {});
-      } catch (e) {}
+    var A = window.ANECTO;
+    if (!A) return;
+    var liens = document.querySelectorAll('#appstore, #play, [data-store]');
+    for (var i = 0; i < liens.length; i++) {
+      (function (lien) {
+        var android = lien.id === 'play' || lien.getAttribute('data-store') === 'play';
+        lien.href = android ? A.play : A.appStore;
+        if ((android && A.plateforme === 'android') || (!android && A.plateforme === 'ios')) lien.classList.add('detecte');
+        lien.addEventListener('click', function () { compterAnecto(android ? 'clic_android' : 'clic_ios'); });
+      })(liens[i]);
     }
+    if (A.plateforme === 'autre') document.documentElement.classList.add('sans-detection');
 
-    var referent = 'utm_source=' + (src || 'site') + '&utm_medium=lien' + (code ? '&anecto_code=' + code : '');
-    var play = document.getElementById('play');
-    play.href += '&referrer=' + encodeURIComponent(referent);
-
-    var appstore = document.getElementById('appstore');
-    if (APPLE_PT) appstore.href += '?pt=' + APPLE_PT + '&ct=' + (src || 'site') + '&mt=8';
-
-    // Le bouton de l'appareil du visiteur passe en tête.
-    if (plateforme === 'ios') appstore.classList.add('detecte');
-    if (plateforme === 'android') play.classList.add('detecte');
-
-    if (code) {
-      document.getElementById('code').textContent = code;
+    if (A.code) {
+      document.getElementById('code').textContent = A.code;
       document.getElementById('invitation').hidden = false;
     }
-
-    compter('visite');
-    play.addEventListener('click', function () { compter('clic_android'); });
-    appstore.addEventListener('click', function () { compter('clic_ios'); });
   })();
 </script>
