@@ -20,7 +20,7 @@
     // Clé publique, la même qu'embarque l'app : elle n'ouvre au rôle anonyme
     // que l'enregistrement d'une visite.
     var CLE_PUBLIQUE = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN3dmhjbHh3Y2hyaHlodHJ2bWhiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY2MzIzMzksImV4cCI6MjEwMjIwODMzOX0.ym_dMS-lZicochqxlZRqdPR8eK2oOx139pTnKdyutms';
-    var APP_STORE = 'https://apps.apple.com/fr/app/anecto/id6804257118';
+    var APP_STORE_BASE = 'https://apps.apple.com/fr/app/anecto/id6804257118';
     var PLAY = 'https://play.google.com/store/apps/details?id=fr.anecto.app';
 
     var params = new URLSearchParams(location.search);
@@ -41,6 +41,9 @@
     var referent = 'utm_source=' + (src || 'site') +
       (src === 'meta' ? '&utm_campaign=anecto_test' : '&utm_medium=lien') +
       (code ? '&anecto_code=' + code : '');
+    // App Store Connect range les installations par `ct` (Acquisition ›
+    // Liens de campagne) ; `pt` est le jeton du compte développeur.
+    var APP_STORE = APP_STORE_BASE + '?pt=128979774&ct=' + (src || 'site') + '&mt=8';
     var playUrl = PLAY + '&referrer=' + encodeURIComponent(referent);
 
     window.ANECTO = { src: src, code: code, plateforme: plateforme, appStore: APP_STORE, play: playUrl };
@@ -233,7 +236,7 @@
     <p class="attente" role="status">Redirection vers ton store…</p>
 
     <div class="magasins">
-      <a class="magasin" id="appstore" href="https://apps.apple.com/fr/app/anecto/id6804257118">
+      <a class="magasin" id="appstore" href="https://apps.apple.com/fr/app/anecto/id6804257118?pt=128979774&amp;ct=meta&amp;mt=8">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.47.83-.72 0-1.82-.81-2.99-.79-1.54.02-2.96.9-3.75 2.27-1.6 2.78-.41 6.89 1.15 9.14.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.77.74 2.98.72 1.23-.02 2.01-1.12 2.76-2.23.87-1.28 1.23-2.52 1.25-2.58-.03-.01-2.39-.92-2.4-3.66zM14.1 5.85c.63-.77 1.06-1.83.94-2.89-.91.04-2.02.61-2.67 1.37-.58.67-1.1 1.76-.96 2.8 1.02.08 2.06-.52 2.69-1.28z"/></svg>
         <span class="texte"><span class="petit">Télécharger dans</span><span class="grand">l'App Store</span></span>
       </a>
@@ -274,7 +277,7 @@
   </figure>
 
   <div class="bas magasins" aria-label="Télécharger">
-    <a class="magasin" data-store="appstore" href="https://apps.apple.com/fr/app/anecto/id6804257118">
+    <a class="magasin" data-store="appstore" href="https://apps.apple.com/fr/app/anecto/id6804257118?pt=128979774&amp;ct=meta&amp;mt=8">
       <span class="texte"><span class="petit">iPhone</span><span class="grand">App Store</span></span>
     </a>
     <a class="magasin" data-store="play" href="https://play.google.com/store/apps/details?id=fr.anecto.app">
