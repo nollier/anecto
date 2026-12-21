@@ -36,6 +36,13 @@ function encoderSujet(sujet: string): string {
   return (debut.trim() === '' ? ' ' : debut) + mots.join(' ');
 }
 
+function base64(texte: string): string {
+  const octets = new TextEncoder().encode(texte);
+  let binaire = '';
+  for (const o of octets) binaire += String.fromCharCode(o);
+  return (btoa(binaire).match(/.{1,76}/g) ?? []).join('\r\n');
+}
+
 export function expediteur(): string | null {
   return Deno.env.get('ANECTO_FROM_EMAIL') ?? Deno.env.get('SMTP_USER') ?? null;
 }
@@ -84,8 +91,13 @@ export async function ouvrirEnvoi(): Promise<Envoi | null> {
         replyTo: de,
         to: destinataire,
         subject: encoderSujet(sujet),
-        content: texte,
-        html,
+        // Encodé ici en base64, comme feedback-envoyer : le quoted-printable de
+        // denomailer coupe la connexion SMTP sur un texte long et accentué
+        // (BadResource, 19 novembre et 5 décembre).
+        mimeContent: [
+          { mimeType: 'text/plain; charset="utf-8"', content: base64(texte), transferEncoding: 'base64' },
+          { mimeType: 'text/html; charset="utf-8"', content: base64(html), transferEncoding: 'base64' },
+        ],
         headers: { 'List-Unsubscribe': `<${desinscription}>` },
       });
     },

@@ -48,3 +48,23 @@ test('le jeton dépend du compte et du secret', async () => {
   assert.notEqual(a, await jetonDesinscription('compte-b', 'secret'));
   assert.notEqual(a, await jetonDesinscription('compte-a', 'autre'));
 });
+
+test("avec une nouveauté livrée, l'email l'annonce avant le vote", () => {
+  const c = { ...campagne, numero: 2, nouveaute: { libelle: 'Des images dans les anecdotes', numeroVote: 1 } };
+  const { sujet, texte, html } = messageEmail(c, 'https://x/d');
+  assert.match(sujet, /des images dans les anecdotes, c'est disponible/);
+  assert.ok(texte.indexOf("C'est disponible") < texte.indexOf('Un nouveau vote est ouvert'));
+  assert.match(texte, /mets à jour Anecto/);
+  assert.match(html, /apps\.apple\.com/);
+  assert.match(html, /play\.google\.com/);
+  const push = messagePush(c);
+  assert.match(push.title, /Nouveau dans Anecto/);
+  assert.match(push.body, /Mets à jour/);
+  assert.doesNotMatch(texte + html + push.body, /—/);
+});
+
+test("sans nouveauté livrée, l'email reste celui d'un simple vote", () => {
+  const { sujet, html } = messageEmail({ ...campagne, numero: 2, nouveaute: null }, 'https://x/d');
+  assert.equal(sujet, 'Anecto : à toi de choisir la prochaine nouveauté');
+  assert.doesNotMatch(html, /App Store/);
+});

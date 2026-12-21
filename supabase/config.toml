@@ -73,3 +73,7 @@ verify_jwt = false
 # supabase/manuel/rappel-vote.cron.sql et ne part pas avec les migrations.
 [functions.rappel-vote]
 verify_jwt = false
+
+# Email du résultat d'un vote. Pas de cron : déclenchée à la main via pg_net.
+[functions.resultat-vote]
+verify_jwt = false
