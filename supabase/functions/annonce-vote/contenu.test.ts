@@ -68,3 +68,13 @@ test("sans nouveauté livrée, l'email reste celui d'un simple vote", () => {
   assert.equal(sujet, 'Anecto : à toi de choisir la prochaine nouveauté');
   assert.doesNotMatch(html, /App Store/);
 });
+
+test('le rappel liste les options sans résultat et garde la désinscription', async () => {
+  const { messageRappelEmail } = await import('./contenu.ts');
+  const { sujet, texte, html } = messageRappelEmail(campagne, 'https://x/desinscription?u=1&t=2');
+  assert.equal(sujet, 'Anecto : dernier jour pour voter');
+  assert.match(texte, /ce soir minuit/);
+  assert.match(texte, /- Suivre 2 villes : Ta ville et une autre/);
+  assert.doesNotMatch(texte, /%/);
+  assert.match(html, /u=1&amp;t=2/);
+});

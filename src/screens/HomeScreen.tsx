@@ -36,6 +36,7 @@ import {
 import ReglageTaille, { useTailleLecture } from '../components/ReglageTaille';
 import { alerteReseau, notifierErreurSession, planifierAvisMagasin, signalerSerie } from '../lib/avisMagasin';
 import ImageAnecdote from '../components/ImageAnecdote';
+import { chargerAnecdoteVille2 } from '../lib/ville2';
 
 /** Les trois voisines les plus proches, en toutes lettres : « Ciboure, Urrugne et Guéthary ». */
 function nommerVoisines(v: Voisinage): string {
@@ -119,6 +120,7 @@ export default function HomeScreen() {
   const [profilConfigure, setProfilConfigure] = useState(true);
   const [stats, setStats] = useState<Statistiques | null>(null);
   const [voisinage, setVoisinage] = useState<Voisinage | null>(null);
+  const [anecdoteVille2, setAnecdoteVille2] = useState<Anecdote | null>(null);
   const scrollRef = useRef<ScrollView>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [demandeNotif, setDemandeNotif] = useState(false);
@@ -246,6 +248,9 @@ export default function HomeScreen() {
     // dans ce qu'il reste à lire.
     setVoisinage(await chargerVoisinage());
 
+    // Après l'anecdote principale : sans deuxième ville, rien ne change.
+    setAnecdoteVille2(await chargerAnecdoteVille2());
+
     setLoading(false);
     setRefreshing(false);
   }
@@ -295,6 +300,16 @@ export default function HomeScreen() {
     if (!anecdote) return;
     passerQuiz(anecdote);
     setQuiz({ phase: 'aucun' });
+  }
+
+  // L'anecdote de la deuxième ville se lit sur l'écran de relecture, qui la
+  // marque lue à l'ouverture, comme une anecdote ouverte depuis l'historique.
+  function ouvrirVille2() {
+    if (!anecdoteVille2) return;
+    navigation.navigate('Historique', {
+      screen: 'Anecdote',
+      params: { anecdote: anecdoteVille2 },
+    });
   }
 
   function ouvrirSource() {
@@ -350,6 +365,7 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </>
         )}
+        <CarteVille2 anecdote={anecdoteVille2} onOuvrir={ouvrirVille2} />
       </ScrollView>
     );
   }
@@ -502,6 +518,9 @@ export default function HomeScreen() {
       </>
       )}
 
+      {/* Après tout le reste : l'anecdote de sa ville passe toujours avant. */}
+      <CarteVille2 anecdote={anecdoteVille2} onOuvrir={ouvrirVille2} />
+
       {demandeNotif && userId && (
         <DemandeNotifications
           userId={userId}
@@ -510,6 +529,23 @@ export default function HomeScreen() {
         />
       )}
     </ScrollView>
+  );
+}
+
+/** « Aussi aujourd'hui à … » : l'anecdote du jour de la deuxième ville. */
+function CarteVille2({ anecdote, onOuvrir }: { anecdote: Anecdote | null; onOuvrir: () => void }) {
+  if (!anecdote) return null;
+  return (
+    <TouchableOpacity
+      style={styles.ville2Carte}
+      onPress={onOuvrir}
+      accessibilityRole="button"
+      accessibilityLabel={`Lire l'anecdote du jour de ${anecdote.city}`}
+    >
+      <Text style={styles.ville2Libelle}>📍 Aussi aujourd'hui à {anecdote.city}</Text>
+      <Text style={styles.ville2Titre}>{texteDuTitre(anecdote)}</Text>
+      <Text style={styles.ville2Lire}>Lire ›</Text>
+    </TouchableOpacity>
   );
 }
 
@@ -549,6 +585,18 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 20,
   },
+  ville2Carte: {
+    alignSelf: 'stretch',
+    backgroundColor: '#faf6f2',
+    borderLeftWidth: 3,
+    borderLeftColor: '#b3402f',
+    borderRadius: 8,
+    padding: 16,
+    marginTop: 28,
+  },
+  ville2Libelle: { fontSize: 13, color: '#b3402f', fontWeight: '700', marginBottom: 6 },
+  ville2Titre: { fontSize: 17, fontWeight: '700', color: '#1a1a1a', lineHeight: 23 },
+  ville2Lire: { fontSize: 14, color: '#b3402f', fontWeight: '600', marginTop: 10 },
   voisinesTitre: { fontSize: 16, fontWeight: '700', color: '#1a1a1a', marginBottom: 6 },
   voisinesTexte: { fontSize: 14, color: '#444', lineHeight: 20 },
   voisinesBoutons: { flexDirection: 'row', gap: 10, marginTop: 14 },

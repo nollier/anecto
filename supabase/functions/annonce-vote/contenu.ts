@@ -182,6 +182,55 @@ export function messageEmail(
   return { sujet, texte, html };
 }
 
+/**
+ * Rappel le jour de la clôture, pour ceux qui n'ont pas encore voté. Sans
+ * pourcentages : le résultat en cours ne doit pas orienter le vote.
+ */
+export function messageRappelEmail(
+  c: CampagneAnnonce,
+  lienDesinscription: string
+): { sujet: string; texte: string; html: string } {
+  const sujet = 'Anecto : dernier jour pour voter';
+  const titre = 'Le vote se termine ce soir à minuit';
+  const intro =
+    "Tu n'as pas encore voté pour la prochaine nouveauté d'Anecto. Il te reste jusqu'à ce soir minuit pour choisir.";
+  const action = "Pour voter, ouvre Anecto et va dans l'onglet Communauté. Ça prend dix secondes.";
+
+  const texte = [
+    titre,
+    '',
+    intro,
+    '',
+    ...c.options.map((o) => `- ${o.libelle}${o.description ? ` : ${o.description}` : ''}`),
+    '',
+    action,
+    '',
+    '--',
+    'Tu reçois cet email car tu as un compte Anecto.',
+    `Ne plus recevoir les annonces de vote : ${lienDesinscription}`,
+  ].join('\n');
+
+  const k = COULEURS;
+  const options = c.options
+    .map(
+      (o) => `<tr><td style="background:${k.roseClair};border-left:4px solid ${k.terracotta};border-radius:8px;padding:12px 14px">
+      <div style="font-size:15px;font-weight:700;color:${k.terracotta}">${echapper(o.libelle)}</div>${
+        o.description
+          ? `<div style="font-size:13px;color:#555;margin-top:2px">${echapper(o.description)}</div>`
+          : ''
+      }</td></tr><tr><td style="height:8px;line-height:8px;font-size:0">&nbsp;</td></tr>`
+    )
+    .join('\n');
+
+  const corps = `<p style="font-size:15px;line-height:1.55;color:#333;margin:0 0 18px">${echapper(intro)}</p>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:separate">${options}</table>
+  <p style="font-size:15px;line-height:1.55;color:#333;margin:10px 0 18px">Pour voter, ouvre Anecto et va dans l'onglet <strong style="color:${k.terracotta}">Communauté</strong>. Ça prend dix secondes.</p>
+  <div style="display:inline-block;background:${k.terracotta};color:#ffffff;font-size:14px;font-weight:600;border-radius:20px;padding:8px 16px">Clôture ce soir à minuit</div>`;
+
+  const html = gabarit(`Communauté · Vote n°${c.numero}`, titre, corps, lienDesinscription);
+  return { sujet, texte, html };
+}
+
 // Lien de désinscription ---------------------------------------------------
 //
 // HMAC-SHA256 de l'identifiant du compte : le lien ne peut pas être fabriqué
