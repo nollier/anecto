@@ -78,3 +78,11 @@ test('le rappel liste les options sans résultat et garde la désinscription', a
   assert.doesNotMatch(texte, /%/);
   assert.match(html, /u=1&amp;t=2/);
 });
+
+test("le bouton des emails de vote ouvre l'app sur la Communauté", async () => {
+  const { messageRappelEmail, LIEN_OUVRIR_COMMUNAUTE } = await import('./contenu.ts');
+  for (const m of [messageEmail(campagne, 'https://x/d'), messageRappelEmail(campagne, 'https://x/d')]) {
+    assert.match(m.html, new RegExp(`<a href="${LIEN_OUVRIR_COMMUNAUTE.replace(/[.?]/g, '\\$&')}"[^>]*>Voter dans l'app</a>`));
+    assert.match(m.texte, /Voter dans l'app : https:\/\/nollier\.github\.io\/anecto\/ouvrir\//);
+  }
+});

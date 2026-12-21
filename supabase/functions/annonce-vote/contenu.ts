@@ -17,6 +17,13 @@ export interface CampagneAnnonce {
 
 export const LIEN_APP_STORE = 'https://apps.apple.com/fr/app/anecto/id6804257118';
 export const LIEN_GOOGLE_PLAY = 'https://play.google.com/store/apps/details?id=fr.anecto.app';
+/** Page web qui ouvre l'app sur l'onglet Communauté (Gmail retire les liens anecto://). */
+export const LIEN_OUVRIR_COMMUNAUTE = 'https://nollier.github.io/anecto/ouvrir/?ecran=communaute';
+
+/** Le bouton principal des emails de vote : ouvre l'app sur le vote. */
+function boutonVoter(libelle: string): string {
+  return `<a href="${LIEN_OUVRIR_COMMUNAUTE}" style="display:inline-block;background:${COULEURS.terracotta};color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;border-radius:22px;padding:12px 22px">${libelle}</a>`;
+}
 
 const MOIS = [
   'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
@@ -132,6 +139,7 @@ export function messageEmail(
     ...c.options.map((o) => `- ${o.libelle}${o.description ? ` : ${o.description}` : ''}`),
     '',
     "Pour voter, ouvre Anecto et va dans l'onglet Communauté.",
+    `Voter dans l'app : ${LIEN_OUVRIR_COMMUNAUTE}`,
     "Une autre idée ? Propose-la dans l'app, elle pourra figurer au prochain vote.",
     '',
     `Vote ouvert jusqu'au ${jusquau}.`,
@@ -170,7 +178,8 @@ export function messageEmail(
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:separate">${options}</table>
   <p style="font-size:15px;line-height:1.55;color:#333;margin:10px 0 6px">Pour voter, ouvre Anecto et va dans l'onglet <strong style="color:${k.terracotta}">Communauté</strong>.</p>
   <p style="font-size:14px;line-height:1.55;color:#444;margin:0 0 18px">Une autre idée ? Propose-la dans l'app, elle pourra figurer au prochain vote.</p>
-  <div style="display:inline-block;background:${k.terracotta};color:#ffffff;font-size:14px;font-weight:600;border-radius:20px;padding:8px 16px">Vote ouvert jusqu'au ${jusquau}</div>`;
+  <div style="margin:4px 0 10px">${boutonVoter("Voter dans l'app")}</div>
+  <p style="font-size:13px;color:#555;margin:0">Vote ouvert jusqu'au ${jusquau}.</p>`;
   // Avec une nouveauté, le grand titre l'annonce ; celui du vote passe dans le corps.
   const html = gabarit(
     `Communauté · Vote n°${c.numero}`,
@@ -204,6 +213,7 @@ export function messageRappelEmail(
     ...c.options.map((o) => `- ${o.libelle}${o.description ? ` : ${o.description}` : ''}`),
     '',
     action,
+    `Voter dans l'app : ${LIEN_OUVRIR_COMMUNAUTE}`,
     '',
     '--',
     'Tu reçois cet email car tu as un compte Anecto.',
@@ -225,7 +235,8 @@ export function messageRappelEmail(
   const corps = `<p style="font-size:15px;line-height:1.55;color:#333;margin:0 0 18px">${echapper(intro)}</p>
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:separate">${options}</table>
   <p style="font-size:15px;line-height:1.55;color:#333;margin:10px 0 18px">Pour voter, ouvre Anecto et va dans l'onglet <strong style="color:${k.terracotta}">Communauté</strong>. Ça prend dix secondes.</p>
-  <div style="display:inline-block;background:${k.terracotta};color:#ffffff;font-size:14px;font-weight:600;border-radius:20px;padding:8px 16px">Clôture ce soir à minuit</div>`;
+  <div style="margin:4px 0 10px">${boutonVoter("Voter dans l'app")}</div>
+  <p style="font-size:13px;color:#555;margin:0">Clôture ce soir à minuit.</p>`;
 
   const html = gabarit(`Communauté · Vote n°${c.numero}`, titre, corps, lienDesinscription);
   return { sujet, texte, html };
