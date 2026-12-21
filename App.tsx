@@ -103,6 +103,20 @@ function ouvrirCommunaute() {
   }
 }
 
+/**
+ * Liens anecto:// : les boutons des emails passent par la page web
+ * `ouvrir/`, qui ouvre anecto://communaute ou anecto://aujourdhui.
+ */
+const LIENS = {
+  prefixes: ['anecto://'],
+  config: {
+    screens: {
+      [ONGLET_DU_JOUR]: 'aujourdhui',
+      [ONGLET_COMMUNAUTE]: 'communaute',
+    },
+  },
+};
+
 const CLE_DERNIERE_OUVERTURE = 'anecto.push.derniere-ouverture';
 
 /**
@@ -220,7 +234,7 @@ function Application() {
   }
 
   return (
-    <NavigationContainer ref={navigationRef}>
+    <NavigationContainer ref={navigationRef} linking={LIENS as any}>
       <StatusBar style="dark" />
       <Tab.Navigator
         screenOptions={({ route }) => ({

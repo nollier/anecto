@@ -24,10 +24,12 @@ import { POLITIQUE_CONFIDENTIALITE } from '../lib/legal';
 import { repondreVoisines } from '../lib/voisinage';
 import { VilleCouverte } from '../types';
 import { alerteReseau } from '../lib/avisMagasin';
+import { champsVille2 } from '../lib/ville2';
 
 export default function SettingsScreen() {
   const navigation = useNavigation<any>();
   const [city, setCity] = useState<VilleCouverte | null>(null);
+  const [ville2, setVille2] = useState<VilleCouverte | null>(null);
   const [legacyCity, setLegacyCity] = useState<string | null>(null);
   const [notifTime, setNotifTime] = useState(new Date(new Date().setHours(21, 0, 0, 0)));
   const [showPicker, setShowPicker] = useState(false);
@@ -50,7 +52,7 @@ export default function SettingsScreen() {
 
     const { data } = await supabase
       .from('profiles')
-      .select('city, city_place_id, notification_hour, villes_voisines')
+      .select('city, city_place_id, notification_hour, villes_voisines, ville2, ville2_place_id')
       .eq('id', userData.user.id)
       .maybeSingle();
 
@@ -64,6 +66,10 @@ export default function SettingsScreen() {
       // Profil d'avant le rattachement à un identifiant de lieu : la ville
       // était du texte libre. On demande de la resélectionner au catalogue.
       setLegacyCity(data.city);
+    }
+
+    if (data.ville2 && data.ville2_place_id) {
+      setVille2({ ville: data.ville2, place_id: data.ville2_place_id });
     }
 
     // Activé par défaut : seul un « non » explicite le coupe.
@@ -109,6 +115,7 @@ export default function SettingsScreen() {
         id: userData.user.id,
         city: city.ville,
         city_place_id: city.place_id,
+        ...champsVille2(ville2, city),
         timezone: deviceTimezone(),
         notification_hour: `${hh}:${mm}:00`,
         // À la création du profil, le choix affiché (activé par défaut) est
@@ -136,6 +143,7 @@ export default function SettingsScreen() {
       }
 
       setLegacyCity(null);
+      if (ville2 && ville2.place_id === city.place_id) setVille2(null);
 
       // La première anecdote est servie tout de suite : sans cette bascule,
       // le lecteur attend la notification du soir alors que la première
@@ -152,11 +160,13 @@ export default function SettingsScreen() {
         return;
       }
 
+      const villes =
+        ville2 && ville2.place_id !== city.place_id ? `${city.ville} et ${ville2.ville}` : city.ville;
       Alert.alert(
         'Enregistré',
         pushToken
-          ? `Anecdotes de ${city.ville} tous les jours à ${hh}:${mm}.`
-          : `Anecdotes de ${city.ville} tous les jours à ${hh}:${mm}.\n\nLes notifications ne sont pas disponibles ici (Expo Go, ou projectId EAS manquant) : l'anecdote reste consultable dans l'onglet Aujourd'hui.`
+          ? `Anecdotes de ${villes} tous les jours à ${hh}:${mm}.`
+          : `Anecdotes de ${villes} tous les jours à ${hh}:${mm}.\n\nLes notifications ne sont pas disponibles ici (Expo Go, ou projectId EAS manquant) : l'anecdote reste consultable dans l'onglet Aujourd'hui.`
       );
     } catch (err) {
       alerteReseau('Erreur', err instanceof Error ? err.message : "L'enregistrement a échoué.");
@@ -226,6 +236,13 @@ export default function SettingsScreen() {
         </Text>
       )}
       <CityPicker value={city} onChange={setCity} />
+
+      <Text style={styles.label}>Deuxième ville (facultatif)</Text>
+      <Text style={styles.aide}>
+        Une anecdote de plus chaque jour, d'une autre ville de ton choix : là où tu as grandi, où
+        tu pars en vacances… Elle t'attend sur l'accueil, sous celle de ta ville.
+      </Text>
+      <CityPicker value={ville2} onChange={setVille2} />
 
       <Text style={styles.label}>Heure de notification quotidienne</Text>
       <TouchableOpacity style={styles.timeBtn} onPress={() => setShowPicker(true)}>
@@ -311,6 +328,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff' },
   content: { padding: 20, paddingTop: 60, paddingBottom: 40 },
   label: { fontSize: 14, fontWeight: '600', marginTop: 24, marginBottom: 8, color: '#333' },
+  aide: { fontSize: 13, color: '#666', marginBottom: 8, lineHeight: 18 },
   hint: { fontSize: 13, color: '#8a6417', marginBottom: 8, lineHeight: 18 },
   timeBtn: { borderWidth: 1, borderColor: '#ddd', borderRadius: 10, padding: 14, alignItems: 'center' },
   timeBtnText: { fontSize: 22, fontWeight: '700' },

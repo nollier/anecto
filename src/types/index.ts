@@ -56,6 +56,9 @@ export interface Profile {
   timezone: string | null;
   notification_hour: string; // format HH:mm:ss
   expo_push_token: string | null;
+  /** Deuxième ville suivie (facultative). */
+  ville2?: string | null;
+  ville2_place_id?: string | null;
   created_at: string;
   updated_at: string;
 }

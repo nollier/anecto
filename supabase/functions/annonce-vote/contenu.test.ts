@@ -48,3 +48,41 @@ test('le jeton dépend du compte et du secret', async () => {
   assert.notEqual(a, await jetonDesinscription('compte-b', 'secret'));
   assert.notEqual(a, await jetonDesinscription('compte-a', 'autre'));
 });
+
+test("avec une nouveauté livrée, l'email l'annonce avant le vote", () => {
+  const c = { ...campagne, numero: 2, nouveaute: { libelle: 'Des images dans les anecdotes', numeroVote: 1 } };
+  const { sujet, texte, html } = messageEmail(c, 'https://x/d');
+  assert.match(sujet, /des images dans les anecdotes, c'est disponible/);
+  assert.ok(texte.indexOf("C'est disponible") < texte.indexOf('Un nouveau vote est ouvert'));
+  assert.match(texte, /mets à jour Anecto/);
+  assert.match(html, /apps\.apple\.com/);
+  assert.match(html, /play\.google\.com/);
+  const push = messagePush(c);
+  assert.match(push.title, /Nouveau dans Anecto/);
+  assert.match(push.body, /Mets à jour/);
+  assert.doesNotMatch(texte + html + push.body, /—/);
+});
+
+test("sans nouveauté livrée, l'email reste celui d'un simple vote", () => {
+  const { sujet, html } = messageEmail({ ...campagne, numero: 2, nouveaute: null }, 'https://x/d');
+  assert.equal(sujet, 'Anecto : à toi de choisir la prochaine nouveauté');
+  assert.doesNotMatch(html, /App Store/);
+});
+
+test('le rappel liste les options sans résultat et garde la désinscription', async () => {
+  const { messageRappelEmail } = await import('./contenu.ts');
+  const { sujet, texte, html } = messageRappelEmail(campagne, 'https://x/desinscription?u=1&t=2');
+  assert.equal(sujet, 'Anecto : dernier jour pour voter');
+  assert.match(texte, /ce soir minuit/);
+  assert.match(texte, /- Suivre 2 villes : Ta ville et une autre/);
+  assert.doesNotMatch(texte, /%/);
+  assert.match(html, /u=1&amp;t=2/);
+});
+
+test("le bouton des emails de vote ouvre l'app sur la Communauté", async () => {
+  const { messageRappelEmail, LIEN_OUVRIR_COMMUNAUTE } = await import('./contenu.ts');
+  for (const m of [messageEmail(campagne, 'https://x/d'), messageRappelEmail(campagne, 'https://x/d')]) {
+    assert.match(m.html, new RegExp(`<a href="${LIEN_OUVRIR_COMMUNAUTE.replace(/[.?]/g, '\\$&')}"[^>]*>Voter dans l'app</a>`));
+    assert.match(m.texte, /Voter dans l'app : https:\/\/nollier\.github\.io\/anecto\/ouvrir\//);
+  }
+});

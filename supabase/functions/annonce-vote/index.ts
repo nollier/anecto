@@ -11,7 +11,13 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@^2';
 import { corsHeaders, fail, json } from './http.ts';
-import { lienDesinscription, messageEmail, messagePush, type CampagneAnnonce } from './contenu.ts';
+import {
+  lienDesinscription,
+  messageEmail,
+  messagePush,
+  messageRappelEmail,
+  type CampagneAnnonce,
+} from './contenu.ts';
 import { ouvrirEnvoi } from './mail.ts';
 
 const ADMIN_SECRET = Deno.env.get('ANECTO_ADMIN_SECRET');
@@ -48,13 +54,27 @@ async function lireCampagne(
     .single();
   if (error) throw error;
   const options = [...((data as any).options_vote ?? [])].sort((a, b) => a.ordre - b.ordre);
-  return { numero: (data as any).numero, fin: (data as any).fin, options };
+  const numero = (data as any).numero as number;
+
+  // La gagnante du vote précédent, si elle est livrée (`communaute.mjs
+  // livree`) : l'email l'annonce avant le nouveau vote.
+  let nouveaute: CampagneAnnonce['nouveaute'] = null;
+  const { data: livree, error: e2 } = await supabase
+    .from('options_vote')
+    .select('libelle, livree_at, campagnes_vote!inner (numero)')
+    .eq('campagnes_vote.numero', numero - 1)
+    .not('livree_at', 'is', null)
+    .limit(1);
+  if (e2) throw e2;
+  if (livree && livree.length > 0) nouveaute = { libelle: (livree[0] as any).libelle, numeroVote: numero - 1 };
+
+  return { numero, fin: (data as any).fin, options, nouveaute };
 }
 
 async function marquer(
   supabase: ReturnType<typeof createClient>,
   cibles: Cible[],
-  canal: 'push' | 'email'
+  canal: 'push' | 'email' | 'rappel_email'
 ) {
   if (cibles.length === 0) return;
   const { error } = await supabase.from('annonces_vote').upsert(
@@ -72,6 +92,9 @@ Deno.serve(async (req) => {
   }
 
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+  const corps = (await req.json().catch(() => ({}))) as { rappel?: unknown; dry_run?: unknown };
+  if (corps?.rappel === true) return rappelEmail(supabase, corps.dry_run === true);
+
   const problemes: string[] = [];
   let pushOk = 0;
   let emailsOk = 0;
@@ -163,3 +186,50 @@ Deno.serve(async (req) => {
   if (problemes.length > 0) console.error('annonce-vote', problemes.slice(0, 20));
   return json({ push: pushOk, emails: emailsOk, problemes: problemes.length });
 });
+
+// Rappel email du jour de clôture ------------------------------------------
+//
+// POST {"rappel":true} : un lot de MAX_EMAILS_PAR_PASSAGE lecteurs qui n'ont
+// pas voté. À rappeler tant que `restants` > 0. {"dry_run":true} en plus
+// compte sans envoyer.
+async function rappelEmail(supabase: ReturnType<typeof createClient>, dryRun: boolean) {
+  if (dryRun) {
+    const { data, error } = await supabase.rpc('rappels_vote_email_a_envoyer', { p_limit: 100000 });
+    if (error) return json({ error: error.message }, 500);
+    return json({ dry_run: true, destinataires: (data ?? []).length });
+  }
+
+  const { data, error } = await supabase.rpc('rappels_vote_email_a_envoyer', {
+    p_limit: MAX_EMAILS_PAR_PASSAGE,
+  });
+  if (error) return json({ error: error.message }, 500);
+  const cibles = (data ?? []) as Cible[];
+  if (cibles.length === 0) return json({ emails: 0, restants: 0 });
+
+  const envoi = await ouvrirEnvoi();
+  if (!envoi) return json({ error: 'email non configuré' }, 500);
+
+  const campagne = await lireCampagne(supabase, cibles[0].campagne_id);
+  const base = `${SUPABASE_URL}/functions/v1`;
+  const problemes: string[] = [];
+  let emailsOk = 0;
+  try {
+    for (const cible of cibles) {
+      try {
+        const lien = await lienDesinscription(base, cible.user_id, ADMIN_SECRET!);
+        const { sujet, texte, html } = messageRappelEmail(campagne, lien);
+        await envoi.envoyer(cible.destination, sujet, texte, html, lien);
+        await marquer(supabase, [cible], 'rappel_email');
+        emailsOk++;
+      } catch (err) {
+        problemes.push(`rappel ${cible.user_id} : ${err}`);
+      }
+    }
+  } finally {
+    await envoi.fermer().catch((err) => console.error('Fermeture envoi', err));
+  }
+
+  if (problemes.length > 0) console.error('rappel-vote-email', problemes.slice(0, 20));
+  const { data: reste } = await supabase.rpc('rappels_vote_email_a_envoyer', { p_limit: 100000 });
+  return json({ emails: emailsOk, problemes: problemes.length, restants: (reste ?? []).length });
+}
