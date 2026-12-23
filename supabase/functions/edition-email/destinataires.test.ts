@@ -14,7 +14,7 @@ const MIGRATION = readFileSync(
 // Le premier envoi attend le 25 décembre 2026 : ramené au passé pour tester le
 // reste des règles, quel que soit le jour où tournent les tests.
 const PUSH_ET_EMAIL = readFileSync(
-  path.resolve(ICI, '../../migrations/20261223230000_push_et_email.sql'), 'utf8',
+  path.resolve(ICI, '../../migrations/20261223222605_push_et_email.sql'), 'utf8',
 );
 const OUVERT = PUSH_ET_EMAIL.replace("date '2026-12-25'", "date '2020-01-01'");
 const ID = '123e4567-e89b-12d3-a456-426614174000';
