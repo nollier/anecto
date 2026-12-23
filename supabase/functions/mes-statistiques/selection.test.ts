@@ -218,14 +218,100 @@ test('la deuxième ville profite aussi des anniversaires', async () => {
   await db.exec("delete from public.user_anecdote_history; delete from public.anecdotes where city = 'Nice'");
 });
 
-test('rien n’est ouvert au-delà des deux fonctions, et tout se rejoue', async () => {
+/** Le choix de demain dans la deuxième ville, Nice. */
+async function demainVille2(): Promise<Choix | null> {
+  return (await db.query<{ c: Choix | null }>('select public.proposer_demain_ville2() as c')).rows[0].c;
+}
+async function choisirVille2(jour: string, id: string): Promise<boolean> {
+  return (await db.query<{ ok: boolean }>('select public.choisir_demain_ville2($1, $2) as ok', [jour, id])).rows[0].ok;
+}
+async function duJourVille2(): Promise<string | null> {
+  const r = await db.query<{ a: Servie }>('select public.get_anecdote_ville2() as a');
+  return r.rows[0].a?.title ?? null;
+}
+const NICE = { city: 'Nice', city_place_id: 'nice' };
+async function deuxVilles(): Promise<string> {
+  await db.exec("delete from public.anecdotes where city = 'Nice'");
+  const u = await lecteur(db, 1, { ville2: 'Nice', ville2_place_id: 'nice' });
+  for (let i = 0; i < 5; i++) await anecdote(db, `Lyon ${i}`);
+  for (let i = 0; i < 5; i++) await anecdote(db, `Nice ${i}`, NICE);
+  return u;
+}
+
+test('deuxième ville : le choix est servi le lendemain, sans toucher à celui de la ville principale', async () => {
+  const u = await deuxVilles();
+  await duJour();
+  await duJourVille2();
+  const principale = (await demain())!;
+  const seconde = (await demainVille2())!;
+  assert.ok(principale.propositions.every((p) => p.texte.startsWith('Lyon')));
+  assert.ok(seconde.propositions.every((p) => p.texte.startsWith('Nice')));
+  assert.deepEqual(await demainVille2(), seconde, 'rouvrir montre la même paire');
+
+  assert.equal(await choisir(principale.jour, principale.propositions[1].id), true);
+  assert.equal(await choisirVille2(seconde.jour, seconde.propositions[0].id), true);
+  assert.equal(await choisirVille2(seconde.jour, seconde.propositions[1].id), true, 'on peut changer d’avis');
+  assert.equal((await demainVille2())?.choisie, seconde.propositions[1].id);
+  assert.equal(await choisir(seconde.jour, seconde.propositions[1].id), false, 'chaque ville a son choix');
+  assert.equal(await choisirVille2(principale.jour, principale.propositions[1].id), false);
+
+  await anecdote(db, 'fête', { ...NICE, date_evenement: await dateIlYA(db, 100, 1) });
+  await passerUnJour();
+  await db.exec('update public.choix_demain_ville2 set jour = jour - 1');
+  // L'envoi du soir lit le choix de la ville principale : toujours une ligne.
+  await db.query("update public.profiles set expo_push_token = 'x', notification_hour = (now() at time zone 'Europe/Paris')::time where id = $1", [u]);
+  const envoi = await db.query('select * from public.profiles_a_notifier(15)');
+  assert.equal(envoi.rows.length, 1);
+  assert.ok(JSON.stringify(envoi.rows[0]).includes(principale.propositions[1].id));
+
+  assert.equal(await duJourVille2(), seconde.propositions[1].texte);
+  assert.equal((await duJour())?.title, principale.propositions[1].texte);
+});
+
+test('deuxième ville : sans choix, retirée, changée ou épuisée, rien ne bloque', async () => {
+  const u = await deuxVilles();
+  const c = (await demainVille2())!;
+  await choisirVille2(c.jour, c.propositions[0].id);
+
+  await db.query("update public.anecdotes set status = 'rejected' where id = $1", [c.propositions[0].id]);
+  const autre = (await demainVille2())!;
+  assert.equal(autre.choisie, null, 'une histoire retirée annule la paire');
+  assert.ok(!autre.propositions.some((p) => p.id === c.propositions[0].id));
+
+  await db.query("update public.profiles set ville2 = 'Menton', ville2_place_id = 'menton' where id = $1", [u]);
+  assert.equal(await demainVille2(), null, 'plus de paire de l’ancienne ville');
+  await db.query('update public.profiles set ville2 = null, ville2_place_id = null where id = $1', [u]);
+  assert.equal(await demainVille2(), null);
+  assert.equal(await duJourVille2(), null);
+
+  await db.query("update public.profiles set ville2 = 'Nice', ville2_place_id = 'nice' where id = $1", [u]);
+  assert.ok(await duJourVille2(), 'sans choix, la règle habituelle');
+
+  await lecteur(db, 2);
+  assert.equal(await demainVille2(), null, 'pas de deuxième ville, pas de choix');
+  assert.equal(await choisirVille2(autre.jour, autre.propositions[0].id), false);
+  await connecter(db, null);
+  await assert.rejects(demainVille2(), /Non authentifié/);
+  await assert.rejects(choisirVille2(autre.jour, autre.propositions[0].id), /Non authentifié/);
+});
+
+test('rien n’est ouvert au-delà des fonctions prévues, et tout se rejoue', async () => {
   const r = await db.query<Record<string, boolean>>(`
     select has_function_privilege('authenticated', 'public.proposer_demain()', 'execute') as proposer,
            has_function_privilege('anon', 'public.proposer_demain()', 'execute') as anonyme,
            has_function_privilege('authenticated', 'public.get_daily_anecdote_for(uuid)', 'execute') as interne_existante,
            has_function_privilege('authenticated', 'public.rang_anniversaire(text, date)', 'execute') as interne,
-           has_table_privilege('authenticated', 'public.choix_demain', 'select') as table_ouverte`);
+           has_table_privilege('authenticated', 'public.choix_demain', 'select') as table_ouverte,
+           has_function_privilege('authenticated', 'public.proposer_demain_ville2()', 'execute') as proposer_ville2,
+           has_function_privilege('authenticated', 'public.choisir_demain_ville2(date, uuid)', 'execute') as choisir_ville2,
+           has_function_privilege('anon', 'public.proposer_demain_ville2()', 'execute')
+             or has_function_privilege('anon', 'public.choisir_demain_ville2(date, uuid)', 'execute') as anonyme_ville2,
+           has_table_privilege('authenticated', 'public.choix_demain_ville2', 'select')
+             or has_table_privilege('anon', 'public.choix_demain_ville2', 'select') as table_ville2_ouverte`);
   const { interne_existante: _, ...droits } = r.rows[0];
-  assert.deepEqual(droits, { proposer: true, anonyme: false, interne: false, table_ouverte: false });
+  assert.deepEqual(droits, {
+    proposer: true, anonyme: false, interne: false, table_ouverte: false,
+    proposer_ville2: true, choisir_ville2: true, anonyme_ville2: false, table_ville2_ouverte: false,
+  });
   for (const nom of NOUVELLES) await db.exec(migration(nom));
 });

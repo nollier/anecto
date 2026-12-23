@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { choisirDemain, type ChoixDemain as Choix, type Proposition } from '../lib/choixDemain';
+import { choisirDemain, type ChoixDemain as Choix, type Proposition, type VilleDuChoix } from '../lib/choixDemain';
 import { jourEtMois } from '../lib/anniversaire';
 import { alerteReseau } from '../lib/avisMagasin';
 import { t } from '../lib/textes';
@@ -17,7 +17,7 @@ function etiquette(p: Proposition, jour: string): string | null {
  * Rien n'est obligatoire. Sans choix, demain suit la règle habituelle, et
  * l'histoire laissée de côté reviendra un autre jour.
  */
-export default function ChoixDemain({ choix }: { choix: Choix }) {
+export default function ChoixDemain({ choix, pour = 'principale' }: { choix: Choix; pour?: VilleDuChoix }) {
   const [choisie, setChoisie] = useState(choix.choisie);
   useEffect(() => setChoisie(choix.choisie), [choix]);
 
@@ -25,7 +25,7 @@ export default function ChoixDemain({ choix }: { choix: Choix }) {
     if (id === choisie) return;
     const avant = choisie;
     setChoisie(id);
-    if (!(await choisirDemain(choix.jour, id))) {
+    if (!(await choisirDemain(choix.jour, id, pour))) {
       setChoisie(avant);
       alerteReseau(t('demain.erreur'));
     }

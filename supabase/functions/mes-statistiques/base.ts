@@ -70,6 +70,7 @@ export async function creerBase(avantMigrations = ''): Promise<PGlite> {
   await db.exec(migration('20261223093120_joker_de_serie.sql'));
   await db.exec(avantMigrations);
   for (const nom of NOUVELLES) await db.exec(migration(nom));
+  await db.exec(fonction('20261221100000_deuxieme_ville.sql', 'get_anecdote_ville2'));
   return db;
 }
 
@@ -78,6 +79,7 @@ export const NOUVELLES = [
   '20261223134943_notifications_joker_et_choix.sql',
   '20261223134945_bilan_et_score_des_lecteurs.sql',
   '20261223134946_annonce_nouveautes.sql',
+  '20261223160000_choix_demain_deuxieme_ville.sql',
 ];
 
 export const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;

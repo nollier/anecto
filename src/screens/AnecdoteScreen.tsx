@@ -1,9 +1,12 @@
-import React, { useEffect, useRef } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, Linking, Platform } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, Linking } from 'react-native';
 import { useRoute, RouteProp } from '@react-navigation/native';
 import { supabase } from '../lib/supabase';
 import AvisAnecdote from '../components/AvisAnecdote';
+import ChoixDemain from '../components/ChoixDemain';
 import PartageAnecdote from '../components/PartageAnecdote';
+import { usePlaceClavier } from '../components/usePlaceClavier';
+import { chargerChoixDemain, type ChoixDemain as Choix } from '../lib/choixDemain';
 import { Anecdote } from '../types';
 import {
   AUTORISER_POLICE_SYSTEME,
@@ -22,13 +25,33 @@ import ImageAnecdote from '../components/ImageAnecdote';
  * la liste la détient déjà entièrement, un aller-retour réseau n'apporterait
  * rien et ferait clignoter l'écran.
  */
-type ParamsAnecdote = { Anecdote: { anecdote: Anecdote; luLe?: string } };
+type ParamsAnecdote = {
+  Anecdote: {
+    anecdote: Anecdote;
+    luLe?: string;
+    /** L'histoire du jour de la deuxième ville : on y choisit celle de demain. */
+    ville2?: boolean;
+  };
+};
 
 export default function AnecdoteScreen() {
   const { params } = useRoute<RouteProp<ParamsAnecdote, 'Anecdote'>>();
-  const { anecdote, luLe } = params;
+  const { anecdote, luLe, ville2 } = params;
   const { indice } = useTailleLecture();
   const scrollRef = useRef<ScrollView>(null);
+  const [enSaisie, setEnSaisie] = useState(false);
+  const placeClavier = usePlaceClavier(enSaisie);
+  const [choix, setChoix] = useState<Choix | null>(null);
+
+  useEffect(() => {
+    setChoix(null);
+    if (!ville2) return;
+    let actif = true;
+    chargerChoixDemain('ville2').then((c) => actif && setChoix(c));
+    return () => {
+      actif = false;
+    };
+  }, [anecdote.id, ville2]);
 
   // C'est ici que le rattrapage se constate : ouvrir une anecdote en retard
   // depuis l'historique la marque lue, au même titre que l'anecdote du jour
@@ -50,11 +73,9 @@ export default function AnecdoteScreen() {
     <ScrollView
       ref={scrollRef}
       style={styles.container}
-      contentContainerStyle={styles.content}
+      // Comme à l'accueil : la place du clavier, seulement pendant la saisie.
+      contentContainerStyle={[styles.content, { paddingBottom: MARGE_BAS + placeClavier }]}
       keyboardShouldPersistTaps="handled"
-      // Comme à l'accueil : c'est le système qui réserve la place du clavier
-      // sous le champ de correction, aucun calcul de marge côté React.
-      automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
       keyboardDismissMode="interactive"
     >
       <ReglageTaille />
@@ -97,6 +118,9 @@ export default function AnecdoteScreen() {
         <Text style={styles.source}>Source : {anecdote.source}</Text>
       )}
 
+      {/* Comme à l'accueil : l'histoire est finie, on choisit la suivante. */}
+      {!!choix && <ChoixDemain choix={choix} pour="ville2" />}
+
       {/* Même geste qu'à l'accueil : une anecdote relue se partage aussi bien
           qu'une anecdote du jour, et c'est souvent en la relisant qu'on pense
           à quelqu'un à qui l'envoyer. */}
@@ -106,14 +130,16 @@ export default function AnecdoteScreen() {
           encore été dit dessus : celui qui la redécouvre dans l'historique
           n'a pas de raison d'avoir perdu son droit de vote. Un avis déjà
           donné laisse simplement le remerciement à la place des boutons. */}
-      <AvisAnecdote anecdote={anecdote} scrollRef={scrollRef} />
+      <AvisAnecdote anecdote={anecdote} scrollRef={scrollRef} onSaisie={setEnSaisie} />
     </ScrollView>
   );
 }
 
+const MARGE_BAS = 48;
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff' },
-  content: { padding: PADDING_LECTURE, paddingBottom: 48 },
+  content: { padding: PADDING_LECTURE },
   eyebrow: { fontSize: 13, color: '#888', marginBottom: 8, fontWeight: '600' },
   title: { fontWeight: '700', marginBottom: 18, color: '#1a1a1a' },
   // Justifié comme sur l'écran du jour : une anecdote relue doit se présenter

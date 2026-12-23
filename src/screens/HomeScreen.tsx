@@ -8,7 +8,6 @@ import {
   TouchableOpacity,
   Linking,
   RefreshControl,
-  Platform,
   NativeSyntheticEvent,
   NativeScrollEvent,
   LayoutChangeEvent,
@@ -36,6 +35,7 @@ import {
 import ReglageTaille, { useTailleLecture } from '../components/ReglageTaille';
 import { alerteReseau, notifierErreurSession, planifierAvisMagasin, signalerSerie } from '../lib/avisMagasin';
 import ImageAnecdote from '../components/ImageAnecdote';
+import { usePlaceClavier } from '../components/usePlaceClavier';
 import { chargerAnecdoteVille2 } from '../lib/ville2';
 import { libelleJoker } from '../lib/serie';
 import { libelleAnniversaire } from '../lib/anniversaire';
@@ -131,6 +131,8 @@ export default function HomeScreen() {
   const [choix, setChoix] = useState<Choix | null>(null);
   const [bilan, setBilan] = useState<BilanMontrable | null>(null);
   const scrollRef = useRef<ScrollView>(null);
+  const [enSaisie, setEnSaisie] = useState(false);
+  const placeClavier = usePlaceClavier(enSaisie);
   const [userId, setUserId] = useState<string | null>(null);
   const [demandeNotif, setDemandeNotif] = useState(false);
   const [quiz, setQuiz] = useState<EtatQuiz>({ phase: 'aucun' });
@@ -321,11 +323,12 @@ export default function HomeScreen() {
 
   // L'anecdote de la deuxième ville se lit sur l'écran de relecture, qui la
   // marque lue à l'ouverture, comme une anecdote ouverte depuis l'historique.
+  // `ville2` y ajoute le choix de demain : une relecture ordinaire n'en a pas.
   function ouvrirVille2() {
     if (!anecdoteVille2) return;
     navigation.navigate('Historique', {
       screen: 'Anecdote',
-      params: { anecdote: anecdoteVille2 },
+      params: { anecdote: anecdoteVille2, ville2: true },
     });
   }
 
@@ -395,17 +398,12 @@ export default function HomeScreen() {
     <ScrollView
       ref={scrollRef}
       style={styles.container}
-      contentContainerStyle={styles.content}
+      // La place du clavier n'existe que pendant la saisie : voir
+      // usePlaceClavier. Ni `automaticallyAdjustKeyboardInsets`, qui laissait
+      // un vide sous l'accueil, ni KeyboardAvoidingView, trop court de la
+      // hauteur de la barre d'onglets.
+      contentContainerStyle={[styles.content, { paddingBottom: MARGE_BAS + placeClavier }]}
       keyboardShouldPersistTaps="handled"
-      // C'est UIKit qui réserve la place du clavier, pas nous.
-      //
-      // Un KeyboardAvoidingView calcule sa marge depuis le bas de sa propre
-      // zone : dans un onglet, celle-ci s'arrête au-dessus de la barre de
-      // navigation, et la marge obtenue est trop courte d'exactement la
-      // hauteur de cette barre — le champ restait sous le clavier. Cette
-      // propriété laisse le système ajuster l'encart de défilement, sans
-      // rien mesurer côté React.
-      automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
       // Referme le clavier au glissement : sur un texte long, on veut souvent
       // relire l'anecdote pendant qu'on rédige sa correction.
       keyboardDismissMode="interactive"
@@ -548,7 +546,7 @@ export default function HomeScreen() {
       {/* Le vote n'est pas réservé au jour de l'envoi : le même bloc sert à
           la relecture depuis l'historique, et n'apparaît que si rien n'a
           encore été dit sur cette anecdote. */}
-      <AvisAnecdote anecdote={anecdote} scrollRef={scrollRef} />
+      <AvisAnecdote anecdote={anecdote} scrollRef={scrollRef} onSaisie={setEnSaisie} />
       </>
       )}
 
@@ -583,9 +581,11 @@ function CarteVille2({ anecdote, onOuvrir }: { anecdote: Anecdote | null; onOuvr
   );
 }
 
+const MARGE_BAS = 40;
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff' },
-  content: { padding: PADDING_LECTURE, paddingTop: 60, paddingBottom: 40 },
+  content: { padding: PADDING_LECTURE, paddingTop: 60 },
   center: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
   serieBloc: { marginBottom: 14, alignItems: 'flex-start' },
   serieRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10, alignSelf: 'stretch' },

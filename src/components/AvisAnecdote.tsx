@@ -27,6 +27,8 @@ type Props = {
    * au-dessus du clavier ; absent, le bloc fonctionne quand même.
    */
   scrollRef?: React.RefObject<ScrollView | null>;
+  /** Le champ de saisie s'ouvre ou se ferme : l'écran fait place au clavier. */
+  onSaisie?: (enCours: boolean) => void;
 };
 
 /**
@@ -37,7 +39,7 @@ type Props = {
  * souvent en la relisant qu'on se décide, et rien ne justifie que l'avis ne
  * soit possible que le jour de l'envoi.
  */
-export default function AvisAnecdote({ anecdote, scrollRef }: Props) {
+export default function AvisAnecdote({ anecdote, scrollRef, onSaisie }: Props) {
   const [avisDonne, setAvisDonne] = useState<FeedbackType | null>(null);
   // Tant que la base n'a pas répondu, on n'affiche rien : montrer les boutons
   // puis les retirer donnerait l'impression d'un vote perdu.
@@ -45,6 +47,14 @@ export default function AvisAnecdote({ anecdote, scrollRef }: Props) {
   const [saisie, setSaisie] = useState<SaisieLibre>(null);
   const [texteLibre, setTexteLibre] = useState('');
   const envoiEnCours = useRef(false);
+  const enSaisie = saisie !== null;
+
+  useEffect(() => {
+    onSaisie?.(enSaisie);
+  }, [enSaisie, onSaisie]);
+  // Quitter l'écran en pleine saisie rend aussi la place.
+  useEffect(() => () => onSaisie?.(false), [onSaisie]);
+
   // Après un « J'adore » : proposer d'envoyer l'histoire à un proche, en
   // douceur, une fois par jour au plus.
   const [propositionPartage, setPropositionPartage] = useState(false);

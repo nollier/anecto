@@ -422,6 +422,9 @@ La fonction, en `security definer`, fait dans une seule transaction :
   50 ans au moins), puis la moins servie (`random()` départage les ex aequo).
   Un anniversaire dans les 30 jours est gardé pour son jour. Elle écrit
   l'historique et incrémente `reuse_count` ;
+- la deuxième ville suit la même règle à part (`get_anecdote_ville2()`), avec
+  son propre choix de demain (`choix_demain_ville2`), proposé sous son
+  histoire du jour ;
 - si deux appareils appellent en même temps, l'index unique
   `(user_id, sent_on)` tranche et le perdant reçoit le choix du gagnant ;
 - plus rien à servir renvoie `null`.
