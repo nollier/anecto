@@ -14,7 +14,7 @@
 // un échec SMTP repart au passage suivant au lieu de se perdre.
 //
 // Chaque message porte un lien de désinscription en un clic (jeton HMAC,
-// secret ANNECTO_DESINSCRIPTION_SECRET) et les en-têtes List-Unsubscribe.
+// secret ANECTO_DESINSCRIPTION_SECRET) et les en-têtes List-Unsubscribe.
 
 import { createClient } from 'npm:@supabase/supabase-js@^2';
 import { entetesDesinscription, lienDesinscriptionRelance } from './jeton.ts';
@@ -47,7 +47,7 @@ Deno.serve(async (req) => {
     return fail('Non autorisé.', 401);
   }
   if (!SECRET_DESINSCRIPTION) {
-    return fail('Secret ANNECTO_DESINSCRIPTION_SECRET manquant.', 500);
+    return fail('Secret ANECTO_DESINSCRIPTION_SECRET manquant.', 500);
   }
 
   const reglages = lireReglages();
