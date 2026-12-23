@@ -9,7 +9,7 @@ import { PGlite } from '@electric-sql/pglite';
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATION = readFileSync(
-  path.resolve(ICI, '../../migrations/20261223110000_edition_email.sql'), 'utf8',
+  path.resolve(ICI, '../../migrations/20261223093121_edition_email.sql'), 'utf8',
 );
 const ID = '123e4567-e89b-12d3-a456-426614174000';
 const ANECDOTE = '223e4567-e89b-12d3-a456-426614174000';

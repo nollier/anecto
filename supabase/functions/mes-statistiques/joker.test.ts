@@ -40,7 +40,7 @@ before(async () => {
   await db.exec(migration('20260904090000_serie_sur_lecture_reelle.sql'));
   // L'ancien calcul, gardé sous un autre nom pour la comparaison.
   await db.exec('alter function public.mes_statistiques() rename to anciennes_statistiques');
-  await db.exec(migration('20261223100000_joker_de_serie.sql'));
+  await db.exec(migration('20261223093120_joker_de_serie.sql'));
 });
 
 interface Serie {
