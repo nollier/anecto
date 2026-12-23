@@ -4,6 +4,7 @@ import { supabase } from './supabase';
 import { etatPermission, syncPushToken } from './notifications';
 import { MAX_AFFICHAGES, SuiviDemande, reprendreSuivi } from './creneauxNotif';
 import { chargerReglageEnvoi } from './reglageEnvoi';
+import { nouveautesOuvertes } from './ouverture';
 
 const DELAI_APRES_REFUS_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -56,6 +57,8 @@ export async function doitProposerNotifications(userId: string): Promise<boolean
     .eq('id', userId)
     .maybeSingle();
   if (profil?.expo_push_token) return false;
+  // Le nouvel écran attend l'ouverture : proposé dès la prochaine lecture.
+  if (!nouveautesOuvertes()) return false;
 
   const suivi = await lireSuivi(userId);
   if (suivi.affichages >= MAX_AFFICHAGES) return false;

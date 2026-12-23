@@ -39,6 +39,7 @@ import ImageAnecdote from '../components/ImageAnecdote';
 import { chargerAnecdoteVille2 } from '../lib/ville2';
 import { libelleJoker } from '../lib/serie';
 import { libelleAnniversaire } from '../lib/anniversaire';
+import { nouveautesOuvertes } from '../lib/ouverture';
 import ChoixDemain from '../components/ChoixDemain';
 import { chargerChoixDemain, type ChoixDemain as Choix } from '../lib/choixDemain';
 import BilanAnnee from '../components/BilanAnnee';
@@ -386,6 +387,10 @@ export default function HomeScreen() {
     );
   }
 
+  const ouvertes = nouveautesOuvertes();
+  const joker = ouvertes && stats ? libelleJoker(stats) : null;
+  const anniversaire = ouvertes ? libelleAnniversaire(anecdote) : null;
+
   return (
     <ScrollView
       ref={scrollRef}
@@ -427,7 +432,7 @@ export default function HomeScreen() {
               <Text style={styles.record}>record {stats.record}</Text>
             )}
           </View>
-          {!!libelleJoker(stats) && <Text style={styles.joker}>{libelleJoker(stats)}</Text>}
+          {!!joker && <Text style={styles.joker}>{joker}</Text>}
 
           {/* La relance n'existe que s'il reste quelque chose à rattraper.
               Sans retard, l'écran est exactement celui d'avant. */}
@@ -493,9 +498,7 @@ export default function HomeScreen() {
         📖 Anecdote du jour · {anecdote.city}
         {anecdote.period ? ` · ${anecdote.period}` : ''}
       </Text>
-      {!!libelleAnniversaire(anecdote) && (
-        <Text style={styles.anniversaire}>{libelleAnniversaire(anecdote)}</Text>
-      )}
+      {!!anniversaire && <Text style={styles.anniversaire}>{anniversaire}</Text>}
       {/* L'accroche porte le titre à l'écran. `title` reste l'étiquette courte
           de la notification — les anecdotes générées avant l'accroche n'en ont
           pas, d'où le repli. Les deux suivent le même palier. */}

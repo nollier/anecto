@@ -6,6 +6,7 @@ import { t } from './textes';
 import { LIEN_APP_STORE, lienGooglePlay } from './partage';
 import { Anecdote, ScoresQuiz } from '../types';
 import type { ScoreLecteurs } from './scoreLecteurs';
+import { nouveautesOuvertes } from './ouverture';
 
 export type EtatQuiz =
   | { phase: 'aucun' }
@@ -58,6 +59,7 @@ const ATTENTE_SCORE_MS = 1500;
  * pour que l'écran ne bouge pas ensuite, mais sans jamais le faire attendre.
  */
 async function chargerScoreLecteurs(anecdoteId: string): Promise<ScoreLecteurs | null> {
+  if (!nouveautesOuvertes()) return null;
   const demande = supabase
     .rpc('score_lecteurs_quiz', { p_anecdote_id: anecdoteId })
     .then(({ data }) => (data as ScoreLecteurs[] | null)?.[0] ?? null);

@@ -14,6 +14,12 @@ const OUVERTURES = [
   (ville: string) => `Une histoire de ${ville} t'attend`,
 ];
 
+/**
+ * Les textes liés aux nouveautés de l'app partent à partir de ce jour, celui
+ * où l'app les montre (`src/lib/ouverture.ts`).
+ */
+export const OUVERTURE = '2026-12-24';
+
 const MOIS = [
   'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
   'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre',
@@ -45,7 +51,9 @@ export interface Amorce {
 }
 
 export function amorce(a: Amorce): { title: string; body: string } {
-  if (a.serieASauver) {
+  const ouvert = a.jour >= OUVERTURE;
+
+  if (ouvert && a.serieASauver) {
     return {
       title: `Ton joker garde ta série de ${a.serieASauver} jours`,
       body: `Lis l'histoire du jour sur ${a.ville} avant minuit pour la sauver.`,
@@ -56,13 +64,13 @@ export function amorce(a: Amorce): { title: string; body: string } {
   // trahir la réponse.
   const question = "Vrai ou faux ? Réponds, puis découvre l'histoire du jour.";
 
-  if (a.choisie) {
+  if (ouvert && a.choisie) {
     return a.quiz
       ? { title: `Ta question sur ${a.ville} est prête`, body: question }
       : { title: "L'histoire que tu as choisie est prête", body: `« ${a.titre} »` };
   }
 
-  const date = anniversaire(a.dateEvenement, a.jour);
+  const date = ouvert ? anniversaire(a.dateEvenement, a.jour) : null;
   if (date) {
     return {
       title: `${a.ville} : c'était un ${date}`,

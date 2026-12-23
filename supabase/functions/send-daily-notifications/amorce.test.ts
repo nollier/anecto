@@ -51,3 +51,10 @@ test('base pas encore migrée : les champs manquent, le texte habituel part', ()
   const { title } = amorce({ ...BASE, dateEvenement: undefined, serieASauver: undefined });
   assert.ok(title.includes('Bordeaux'));
 });
+
+test('avant le 24 décembre, le texte reste celui d’avant', () => {
+  const veille = { ...BASE, jour: '2026-12-23' };
+  const tout = { dateEvenement: '1390-12-23', choisie: true, serieASauver: 12 };
+  assert.deepEqual(amorce({ ...veille, ...tout }), amorce(veille));
+  assert.deepEqual(amorce({ ...veille, ...tout, quiz: true }), amorce({ ...veille, quiz: true }));
+});

@@ -13,6 +13,7 @@ import { supabase } from '../lib/supabase';
 import { Anecdote, HistoryEntry, Statistiques } from '../types';
 import { imagePubliee, tableImagesAbsente, type PhotoAnecdote } from '../lib/imageAnecdote';
 import { libelleJoker } from '../lib/serie';
+import { nouveautesOuvertes } from '../lib/ouverture';
 import BilanAnnee from '../components/BilanAnnee';
 import { chargerBilan, type BilanMontrable } from '../lib/monBilan';
 
@@ -211,7 +212,7 @@ export default function HistoryScreen() {
             <Text style={[styles.carnetTitre, stats.serie === 0 && styles.carnetTitreCasse]}>
               {libelleSerie(stats)}
             </Text>
-            {!!libelleJoker(stats) && <Text style={styles.carnetJoker}>{libelleJoker(stats)}</Text>}
+            {nouveautesOuvertes() && !!libelleJoker(stats) && <Text style={styles.carnetJoker}>{libelleJoker(stats)}</Text>}
             <Text style={styles.carnetDetail}>
               {stats.total_lues} lues ·{' '}
               <Text style={retard > 0 ? styles.carnetRetard : undefined}>

@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { nouveautesOuvertes } from './ouverture';
 
 export interface Proposition {
   id: string;
@@ -18,6 +19,7 @@ export interface ChoixDemain {
 
 /** Deux histoires au choix pour demain. Null s'il n'en reste pas assez, ou base pas migrée. */
 export async function chargerChoixDemain(): Promise<ChoixDemain | null> {
+  if (!nouveautesOuvertes()) return null;
   const { data, error } = await supabase.rpc('proposer_demain');
   if (error) {
     console.warn('Choix de demain indisponible', error.message);

@@ -22,10 +22,15 @@ test('jour illisible : pas de plantage', () => {
 });
 
 test('série à sauver : le rappel parle du joker, et seulement ce jour-là', () => {
-  const { title, body } = texteRappel('Bordeaux', 'u', '2026-12-23', 12);
+  const { title, body } = texteRappel('Bordeaux', 'u', '2026-12-26', 12);
   assert.match(body, /joker garde tes 12 jours/);
   assert.ok(title.length <= 65 && body.length <= 60);
   for (const rien of [undefined, null, 0]) {
-    assert.ok(!texteRappel('Bordeaux', 'u', '2026-12-23', rien).body.includes('joker'));
+    assert.ok(!texteRappel('Bordeaux', 'u', '2026-12-26', rien).body.includes('joker'));
   }
+});
+
+test('avant le 24 décembre, le rappel reste celui d’avant', () => {
+  assert.deepEqual(texteRappel('Bordeaux', 'u', '2026-12-23', 12), texteRappel('Bordeaux', 'u', '2026-12-23'));
+  assert.match(texteRappel('Bordeaux', 'u', '2026-12-24', 12).body, /joker/);
 });

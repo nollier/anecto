@@ -3,13 +3,14 @@ import { supabase } from './supabase';
 import { anneeDuBilan, bilanMontrable, phraseBilan, type Bilan } from './bilan';
 import { LIEN_APP_STORE, lienGooglePlay, partagerMessage } from './partage';
 import { monCodeParrainage } from './parrainage';
+import { nouveautesOuvertes } from './ouverture';
 
 export type BilanMontrable = Bilan & { ville: string };
 
 /** Le bilan à montrer aujourd'hui. Null hors saison, sans demander à la base. */
 export async function chargerBilan(): Promise<BilanMontrable | null> {
   const annee = anneeDuBilan(new Date());
-  if (!annee) return null;
+  if (!annee || !nouveautesOuvertes()) return null;
   const { data, error } = await supabase.rpc('mon_bilan', { p_annee: annee });
   // Base pas encore migrée, ou réseau coupé : pas de bilan, rien d'autre.
   if (error) {

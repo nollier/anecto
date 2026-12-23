@@ -5,6 +5,8 @@
 // jour. L'envoi n'est plus tous les soirs : `peut_relancer` interdit deux
 // jours de suite.
 
+import { OUVERTURE } from './amorce.ts';
+
 const RAPPELS: ((ville: string) => { title: string; body: string })[] = [
   (ville) => ({
     title: `Ton histoire du jour sur ${ville} t'attend encore`,
@@ -43,7 +45,7 @@ export function texteRappel(
   jour: string,
   serieASauver?: number | null,
 ): { title: string; body: string } {
-  if (serieASauver) {
+  if (serieASauver && jour >= OUVERTURE) {
     return {
       title: "Hier t'a échappé, mais ta série tient encore",
       body: `Ton joker garde tes ${serieASauver} jours jusqu'à minuit.`,

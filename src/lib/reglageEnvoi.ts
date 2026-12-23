@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { normaliserHeure } from './creneauxNotif';
+import { nouveautesOuvertes } from './ouverture';
 
 /** L'heure et le canal choisis pour l'anecdote du jour. */
 export interface ReglageEnvoi {
@@ -18,7 +19,7 @@ export async function chargerReglageEnvoi(userId: string): Promise<ReglageEnvoi>
   ]);
   return {
     heure: normaliserHeure(heure.data?.notification_hour),
-    parEmail: email.error ? null : email.data?.email_quotidien ?? null,
+    parEmail: email.error || !nouveautesOuvertes() ? null : email.data?.email_quotidien ?? null,
   };
 }
 
