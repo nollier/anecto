@@ -58,6 +58,18 @@ telecharger/index.html              page d'atterrissage des liens partagés, mes
 villes/                             vitrine SEO générée par scripts/generer-vitrine.mjs
 ```
 
+## Tests
+
+```bash
+npm test                                                      # fonctions et SQL
+node --experimental-strip-types --test 'src/**/*.test.ts'     # app
+```
+
+Ne pas réunir les deux dans `package.json` : ses `scripts` entrent dans
+l'empreinte Expo (`runtimeVersion: fingerprint`). Les modifier empêche une mise
+à jour à distance d'atteindre les versions déjà installées. À garder pour le
+prochain build.
+
 ## Acquisition
 
 Chaque lien vers `telecharger/` porte son canal : `?src=partage`,
