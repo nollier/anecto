@@ -74,10 +74,10 @@ export async function creerBase(avantMigrations = ''): Promise<PGlite> {
 }
 
 export const NOUVELLES = [
-  '20261223140000_anniversaires_et_choix_demain.sql',
-  '20261223141000_notifications_joker_et_choix.sql',
-  '20261223142000_bilan_et_score_des_lecteurs.sql',
-  '20261223143000_annonce_nouveautes.sql',
+  '20261223134849_anniversaires_et_choix_demain.sql',
+  '20261223134943_notifications_joker_et_choix.sql',
+  '20261223134945_bilan_et_score_des_lecteurs.sql',
+  '20261223134946_annonce_nouveautes.sql',
 ];
 
 export const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
