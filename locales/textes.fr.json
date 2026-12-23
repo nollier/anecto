@@ -12,7 +12,7 @@
   "demandeNotif.email": "Plutôt par email",
   "demandeNotif.non": "Pas maintenant",
   "demandeNotif.titreEmail": "Et par email ?",
-  "demandeNotif.texteEmail": "Le début de l'histoire dans ta boîte, chaque jour à {heure}. Tu arrêtes quand tu veux.",
+  "demandeNotif.texteEmail": "L'histoire complète dans ta boîte, chaque jour à {heure}. Tu arrêtes quand tu veux.",
   "demandeNotif.ouiEmail": "Recevoir à {heure}",
   "demandeNotif.nonEmail": "Non merci",
   "demandeNotif.emailTitre": "C'est noté",

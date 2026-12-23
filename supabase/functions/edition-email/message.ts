@@ -1,8 +1,7 @@
-// L'email du jour : le début de l'histoire, la suite dans l'app.
+// L'email du jour : l'histoire complète, avec sa photo et sa source.
 //
-// Pas le texte entier, comme pour la notification : lue dans la boîte mail,
-// l'anecdote ne compterait ni dans la série ni dans l'historique, et sa source
-// ne serait plus vérifiable d'un geste.
+// Lue ici, elle ne compte ni dans la série ni dans le choix du lendemain :
+// c'est ce que dit le bouton, pour donner une raison d'ouvrir l'app.
 
 /** Page web qui ouvre l'app : les messageries retirent les liens anecto://. */
 export const LIEN_OUVRIR = 'https://nollier.github.io/anecto/ouvrir/?ecran=aujourdhui';
@@ -13,8 +12,22 @@ export interface AnecdoteDuJour {
   hook: string | null;
   body: string;
   period: string | null;
+  source?: string | null;
+  source_url?: string | null;
   quiz_affirmation?: string | null;
   quiz_reponse?: boolean | null;
+}
+
+/** Photo publiée. Hôte, licence et auteur sont garantis par les contraintes SQL. */
+export interface PhotoDuJour {
+  url: string;
+  largeur: number;
+  hauteur: number;
+  auteur: string;
+  licence: string;
+  url_source: string;
+  texte_alternatif: string;
+  legende: string | null;
 }
 
 function echapper(texte: string): string {
@@ -71,45 +84,97 @@ export function enTete(titre: string, accroche: string | null, debut: string): s
   return r >= 0.7 && repetition(titre, debut) < r ? titre : a;
 }
 
+/** Même crédit que dans l'app (`src/lib/imageAnecdote.ts`). */
+function credit(p: PhotoDuJour): string {
+  const mention = p.url_source.startsWith('https://www.pop.culture.gouv.fr/')
+    ? 'base Mérimée (POP)'
+    : `${p.licence}, Wikimedia Commons`;
+  return `Photo : ${p.auteur.trim()}, ${mention}`;
+}
+
+/** Largeur du texte dans la carte, et hauteur au-delà de laquelle une photo verticale est réduite. */
+const LARGEUR_MAX = 468;
+const HAUTEUR_MAX = 400;
+
+function blocPhoto(p: PhotoDuJour | null): string {
+  if (!p) return '';
+  const largeur = Math.round(Math.min(LARGEUR_MAX, (HAUTEUR_MAX * p.largeur) / p.hauteur));
+  const legende = p.legende?.trim();
+  return `<img src="${echapper(p.url)}" width="${largeur}" alt="${echapper(p.texte_alternatif)}" style="display:block;width:100%;max-width:${largeur}px;height:auto;border-radius:10px;margin:0 auto 8px">
+    <div style="font-size:12px;line-height:1.5;color:#777777;margin-bottom:18px">${legende ? `${echapper(legende)}<br>` : ''}<a href="${echapper(p.url_source)}" style="color:#777777">${echapper(credit(p))}</a></div>`;
+}
+
 export function messageEdition(
   a: AnecdoteDuJour,
   lienDesinscription: string,
+  photo: PhotoDuJour | null = null,
 ): { sujet: string; texte: string; html: string } {
-  // Jour de quiz : la question seule. Le titre ou le début du texte
-  // donneraient la réponse.
   const quiz = !!a.quiz_affirmation && typeof a.quiz_reponse === 'boolean';
-  const surtitre = quiz
-    ? `Vrai ou faux ? · ${a.city}`
-    : `Anecdote du jour · ${a.city}${a.period ? ` · ${a.period}` : ''}`;
-  const debut = quiz ? "Réponds, puis découvre l'histoire vraie." : extrait(a.body);
-  const titre = quiz ? a.quiz_affirmation! : enTete(a.title, a.hook, debut);
-  const bouton = quiz ? "Répondre dans l'app" : "Lire la suite dans l'app";
+  const lieu = `${a.city}${a.period ? ` · ${a.period}` : ''}`;
+  const debut = extrait(a.body);
+  const titre = enTete(a.title, a.hook, debut);
+  const paragraphes = a.body.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const source = a.source?.trim();
+
+  // Jour de quiz : la question et son bouton d'abord, l'histoire plus bas. Le
+  // sujet et l'aperçu ne doivent pas donner la réponse.
   const sujet = quiz ? `Vrai ou faux ? Une question sur ${a.city}` : `${a.city} : ${a.title}`;
+  const apercu = quiz ? a.quiz_affirmation! : debut;
+  const suite = 'Tu préfères lire directement ? La réponse est dans l\'histoire, juste en dessous.';
+  const reponse = `Réponse : ${a.quiz_reponse ? 'vrai' : 'faux'}.`;
+  const raison = "Ouvre-la dans l'app pour garder ta série et choisir l'histoire de demain.";
+  const bouton = quiz ? "Répondre dans l'app" : "Ouvrir dans l'app";
   const pied =
     "Tu reçois ton histoire du jour car tu as un compte Anecto. Notification, email ou les deux, et à quelle heure : tu choisis dans les Réglages de l'app.";
 
   const texte = [
-    surtitre,
+    ...(quiz
+      ? [`Vrai ou faux ? · ${a.city}`, '', a.quiz_affirmation!, '', `${bouton} : ${LIEN_OUVRIR}`, '', suite, '']
+      : []),
+    quiz ? lieu : `Anecdote du jour · ${lieu}`,
     '',
     titre,
     '',
-    debut,
-    '',
-    `${bouton} : ${LIEN_OUVRIR}`,
-    '',
+    ...paragraphes.flatMap((l) => [l, '']),
+    ...(quiz ? [reponse, ''] : []),
+    ...(source ? [`Source : ${source}${a.source_url ? ` (${a.source_url})` : ''}`, ''] : []),
+    ...(photo ? [credit(photo), ''] : []),
+    ...(quiz ? [] : [raison, `${bouton} : ${LIEN_OUVRIR}`, '']),
     '---',
     pied,
     `Ne plus recevoir l'anecdote par e-mail : ${lienDesinscription}`,
   ].join('\n');
 
-  const html = `<div style="background:#faf6f2;padding:24px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1a1a1a">
+  const surtitre = (t: string) =>
+    `<div style="font-size:14px;font-weight:600;color:#666666;margin-bottom:8px">${echapper(t)}</div>`;
+  const grand = (t: string) =>
+    `<div style="font-size:23px;font-weight:700;line-height:1.3;margin-bottom:16px">${echapper(t)}</div>`;
+  const lienBouton = `<a href="${LIEN_OUVRIR}" style="display:inline-block;background:#b3402f;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;border-radius:12px;padding:14px 24px">${bouton}</a>`;
+  const note = (t: string, marge: string) =>
+    `<p style="font-size:15px;line-height:1.5;color:#555555;margin:${marge}">${echapper(t)}</p>`;
+  const lienSource = !source
+    ? ''
+    : `<p style="font-size:13px;line-height:1.5;color:#777777;margin:0 0 24px">Source : ${
+        a.source_url?.startsWith('https://')
+          ? `<a href="${echapper(a.source_url)}" style="color:#777777">${echapper(source)}</a>`
+          : echapper(source)
+      }</p>`;
+
+  const html = `<div style="display:none;max-height:0;overflow:hidden">${echapper(apercu)}</div>
+<div style="background:#faf6f2;padding:24px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1a1a1a">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:14px">
   <tr><td style="padding:28px 26px 30px">
     <div style="font-family:Georgia,'Times New Roman',serif;font-size:26px;line-height:1;color:#b3402f;margin-bottom:20px">Anecto</div>
-    <div style="font-size:14px;font-weight:600;color:#666666;margin-bottom:8px">${echapper(surtitre)}</div>
-    <div style="font-size:23px;font-weight:700;line-height:1.3;margin-bottom:14px">${echapper(titre)}</div>
-    <p style="font-size:17px;line-height:1.6;color:#333333;margin:0 0 24px">${echapper(debut)}</p>
-    <a href="${LIEN_OUVRIR}" style="display:inline-block;background:#b3402f;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;border-radius:12px;padding:14px 24px">${bouton}</a>
+    ${
+      quiz
+        ? `${surtitre(`Vrai ou faux ? · ${a.city}`)}${grand(a.quiz_affirmation!)}${lienBouton}${note(suite, '18px 0 22px')}<div style="border-top:1px solid #eeeeee;margin-bottom:22px"></div>${surtitre(lieu)}`
+        : surtitre(`Anecdote du jour · ${lieu}`)
+    }${grand(titre)}
+    ${blocPhoto(photo)}
+    ${paragraphes.map((l) => `<p style="font-size:17px;line-height:1.6;color:#333333;margin:0 0 16px">${echapper(l)}</p>`).join('\n    ')}
+    ${quiz ? `<p style="font-size:17px;line-height:1.6;font-weight:700;margin:0 0 16px">${reponse}</p>` : ''}
+    ${lienSource}
+    ${quiz ? '' : `${note(raison, '0 0 14px')}${lienBouton}`}
   </td></tr>
 </table>
 <p style="max-width:520px;margin:18px auto 0;font-size:12px;line-height:1.6;color:#777777;text-align:center">${pied}<br><a href="${echapper(lienDesinscription)}" style="color:#b3402f">Ne plus recevoir l'anecdote par e-mail</a></p>

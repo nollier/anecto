@@ -96,8 +96,8 @@ base à ta demande (je peux lire les tables directement).
    ou les réglages du téléphone. Au retour, l'interrupteur dit la vérité.
 3. Coupe Notification, puis ferme et rouvre l'app. **Attendu** : elle reste
    coupée, et aucune notification n'arrive, pas même un rappel du soir.
-4. Le lendemain, sans ouvrir l'app avant l'heure. **Attendu** : un email avec le
-   début de l'histoire. « Lire la suite dans l'app » ouvre l'anecdote du jour.
+4. Le lendemain, sans ouvrir l'app avant l'heure. **Attendu** : un email avec
+   l'histoire complète et sa photo. « Ouvrir dans l'app » mène à l'accueil.
 5. Touche « Ne plus recevoir l'anecdote par e-mail » en bas de l'email.
    **Attendu** : page « C'est noté », et l'interrupteur est coupé dans Réglages.
 

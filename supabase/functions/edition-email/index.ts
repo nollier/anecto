@@ -8,12 +8,13 @@
 //
 // `{"essai": "<user_id>"}` envoie tout de suite l'email du jour à ce seul
 // compte, sans rien réserver : pour juger la mise en page dans une vraie boîte.
+// `"anecdote": "<id>"` en montre une autre que la sienne du jour.
 
-import { createClient } from 'npm:@supabase/supabase-js@^2';
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@^2';
 import { corsHeaders, fail, json } from './http.ts';
 import { entetesDesinscription, lienDesinscriptionEdition } from './jeton.ts';
 import { lireReglages, ouvrirEnvoi } from './mail.ts';
-import { type AnecdoteDuJour, messageEdition } from './message.ts';
+import { type AnecdoteDuJour, messageEdition, type PhotoDuJour } from './message.ts';
 
 const ADMIN_SECRET = Deno.env.get('ANECTO_ADMIN_SECRET');
 const SECRET_DESINSCRIPTION = Deno.env.get('ANECTO_DESINSCRIPTION_SECRET');
@@ -26,6 +27,19 @@ interface Cible {
   user_id: string;
   email: string;
   jour: string;
+}
+
+/** La photo publiée, ou null. Une lecture en échec n'empêche pas l'email. */
+async function photoDe(supabase: SupabaseClient, anecdoteId: string): Promise<PhotoDuJour | null> {
+  const { data, error } = await supabase
+    .from('anecdote_images')
+    .select('url, largeur, hauteur, auteur, licence, url_source, texte_alternatif, legende')
+    .eq('anecdote_id', anecdoteId)
+    .eq('statut', 'publiee')
+    .is('apercu_pour', null)
+    .maybeSingle();
+  if (error) console.error('Photo illisible', anecdoteId, error.message);
+  return (data as PhotoDuJour | null) ?? null;
 }
 
 Deno.serve(async (req) => {
@@ -52,7 +66,9 @@ Deno.serve(async (req) => {
     if (typeof corps.essai !== 'string') return fail('Compte manquant.', 400);
     const [{ data: compte, error: inconnu }, { data: anecdote, error: lecture }] = await Promise.all([
       supabase.auth.admin.getUserById(corps.essai),
-      supabase.rpc('get_daily_anecdote_for', { p_user: corps.essai }),
+      typeof corps.anecdote === 'string'
+        ? supabase.from('anecdotes').select('*').eq('id', corps.anecdote).eq('status', 'validated').maybeSingle()
+        : supabase.rpc('get_daily_anecdote_for', { p_user: corps.essai }),
     ]);
     if (inconnu || !compte.user?.email) return fail('Compte introuvable, ou sans adresse.', 404);
     if (lecture || !anecdote?.id) return fail('Aucune anecdote pour ce compte.', 404);
@@ -60,7 +76,8 @@ Deno.serve(async (req) => {
     const envoi = await ouvrirEnvoi(reglages);
     try {
       const lien = await lienDesinscriptionEdition(base, corps.essai, SECRET_DESINSCRIPTION);
-      const { sujet, texte, html } = messageEdition(anecdote as AnecdoteDuJour, lien);
+      const photo = await photoDe(supabase, anecdote.id);
+      const { sujet, texte, html } = messageEdition(anecdote as AnecdoteDuJour, lien, photo);
       await envoi.envoyer(compte.user.email, sujet, texte, html, entetesDesinscription(lien));
     } catch (err) {
       console.error('edition-email, essai', err);
@@ -118,7 +135,8 @@ Deno.serve(async (req) => {
 
       try {
         const lien = await lienDesinscriptionEdition(base, cible.user_id, SECRET_DESINSCRIPTION);
-        const { sujet, texte, html } = messageEdition(anecdote as AnecdoteDuJour, lien);
+        const photo = await photoDe(supabase, anecdote.id);
+        const { sujet, texte, html } = messageEdition(anecdote as AnecdoteDuJour, lien, photo);
         await envoi.envoyer(cible.email, sujet, texte, html, entetesDesinscription(lien));
         envoyes++;
       } catch (err) {

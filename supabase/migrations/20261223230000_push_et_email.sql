@@ -50,10 +50,14 @@ create trigger profiles_push_coupe
   before insert or update of push_quotidien, expo_push_token on public.profiles
   for each row execute function public.profiles_push_coupe();
 
--- 3. À qui écrire maintenant : mêmes règles qu'avant, sans la condition sur le
--- jeton. Toujours rien si l'anecdote du jour est lue, ni après sept anecdotes
--- de suite jamais ouvertes. Premier envoi le 25 décembre 2026 : la veille, un
+-- 3. À qui écrire maintenant : plus de condition sur le jeton. Toujours rien si
+-- l'anecdote du jour est lue. Premier envoi le 25 décembre 2026 : la veille, un
 -- email prévient et dit où le couper.
+--
+-- L'arrêt change : l'email porte maintenant l'histoire complète, donc ne pas
+-- ouvrir l'app ne veut plus dire ne pas lire. L'envoi commence chez qui a
+-- ouvert une de ses sept dernières histoires, et s'arrête après trente emails
+-- sans aucune lecture dans l'app. Une seule lecture le relance.
 create or replace function public.editions_a_envoyer(p_window_minutes int default 15)
 returns table (user_id uuid, email text, jour date)
 language sql
@@ -91,16 +95,27 @@ as $$
           and h.read_at is not null
      )
      and (
-       select count(*)
-         from (
-           select h.read_at
-             from public.user_anecdote_history h
-            where h.user_id = b.id and not h.ville2
-            order by h.sent_at desc
-            limit 7
-         ) d
-        where d.read_at is null
-     ) < 7;
+       (
+         select count(*)
+           from (
+             select h.read_at
+               from public.user_anecdote_history h
+              where h.user_id = b.id and not h.ville2
+              order by h.sent_at desc
+              limit 7
+           ) d
+          where d.read_at is null
+       ) < 7
+       or (
+         select count(*)
+           from public.editions_email e
+          where e.user_id = b.id
+            and e.envoye_at > coalesce(
+              (select max(h.read_at) from public.user_anecdote_history h where h.user_id = b.id),
+              '-infinity'::timestamptz
+            )
+       ) between 1 and 29
+     );
 $$;
 
 revoke all on function public.editions_a_envoyer(int) from public, anon, authenticated;

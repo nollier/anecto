@@ -162,6 +162,23 @@ test('s’arrête après sept anecdotes jamais ouvertes, reprend dès une lectur
   assert.equal(await dus(), 1);
 });
 
+test('qui lit par email continue, jusqu’à trente emails sans rien ouvrir dans l’app', async () => {
+  const emails = (de: number, a: number) => db.query(
+    `insert into public.editions_email (user_id, jour, anecdote_id, envoye_at)
+     select $1, (now() at time zone 'Europe/Paris')::date - n, $2, now() - make_interval(days => n)
+       from generate_series($3::int, $4::int) n`, [ID, ANECDOTE, de, a]);
+  await servie(40, true);
+  for (let recul = 9; recul >= 1; recul--) await servie(recul, false);
+  assert.equal(await dus(), 0, 'jamais écrit et n’ouvre plus : on ne commence pas');
+  await emails(1, 29);
+  assert.equal(await dus(), 1, '29 emails');
+  await emails(30, 30);
+  assert.equal(await dus(), 0, '30 emails');
+  // Une lecture remet le compteur à zéro.
+  await db.exec("update public.user_anecdote_history set read_at = now() - interval '12 hours' where sent_on = (now() at time zone 'Europe/Paris')::date - 1");
+  assert.equal(await dus(), 1);
+});
+
 test('la liste des mesures accepte les nouveaux types et refuse les inconnus', async () => {
   await db.exec("insert into public.evenements values ('demande_notif_email'), ('permission_notif_retiree')");
   await assert.rejects(db.exec("insert into public.evenements values ('coquille')"));

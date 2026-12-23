@@ -15,26 +15,45 @@ const BASE = {
   period: '1711',
 };
 
-test('le début seulement, avec le lien vers l’app et la désinscription', () => {
-  const { sujet, texte, html } = messageEdition(BASE, LIEN);
+const PHOTO = {
+  url: 'https://upload.wikimedia.org/a.jpg?x=1&y=2', largeur: 500, hauteur: 375, auteur: 'Jeanne "J" Dupont',
+  licence: 'CC BY-SA 4.0', url_source: 'https://commons.wikimedia.org/wiki/File:A.jpg',
+  texte_alternatif: 'Le pont vu du quai', legende: null,
+};
+
+test('l’histoire complète, sa source, sa photo créditée et la désinscription', () => {
+  const a = { ...BASE, body: 'Un début.\n\nUn milieu.\n\nUne fin.', source: 'Archives', source_url: 'https://x.fr/?a=1&b=2' };
+  const { sujet, texte, html } = messageEdition(a, LIEN, PHOTO);
   assert.equal(sujet, 'Lyon : Le pont disparu');
   for (const corps of [texte, html]) {
-    assert.ok(corps.includes('Un pont entier disparaît en une nuit'));
-    assert.ok(corps.includes(LIEN_OUVRIR));
-    assert.ok(!corps.includes(BASE.body), 'le texte entier ne part pas');
+    for (const bout of ['Un pont entier disparaît en une nuit', 'Un début.', 'Un milieu.', 'Une fin.', 'Archives', LIEN_OUVRIR]) {
+      assert.ok(corps.includes(bout), bout);
+    }
+    assert.match(corps, /Photo : Jeanne .*Dupont, CC BY-SA 4\.0, Wikimedia Commons/);
   }
   assert.ok(texte.includes(LIEN));
-  assert.ok(html.includes('l=edition&amp;u=abc&amp;t=def'));
+  assert.ok(html.includes('l=edition&amp;u=abc&amp;t=def') && html.includes('a=1&amp;b=2'));
+  assert.match(html, /<img src="https:\/\/upload\.wikimedia\.org\/a\.jpg\?x=1&amp;y=2" width="468" alt="Le pont vu du quai"/);
 });
 
-test('jour de quiz : ni titre, ni accroche, ni début du texte', () => {
+test('sans photo : ni cadre vide, ni crédit ; une photo verticale est réduite', () => {
+  const { texte, html } = messageEdition(BASE, LIEN);
+  assert.ok(!html.includes('<img') && !/Photo :/.test(texte + html));
+  assert.ok(!/null|undefined/.test(texte + html));
+  const pop = { ...PHOTO, largeur: 300, hauteur: 600, url_source: 'https://www.pop.culture.gouv.fr/notice/merimee/PA1' };
+  const verticale = messageEdition(BASE, LIEN, pop).html;
+  assert.ok(verticale.includes('width="200"') && verticale.includes('base Mérimée (POP)'));
+});
+
+test('jour de quiz : la question et le bouton avant l’histoire, la réponse à la fin, rien dans le sujet', () => {
   const { sujet, texte, html } = messageEdition(
-    { ...BASE, quiz_affirmation: 'Le pont a brûlé.', quiz_reponse: false }, LIEN,
+    { ...BASE, quiz_affirmation: 'Le pont a brûlé.', quiz_reponse: false }, LIEN, PHOTO,
   );
   assert.equal(sujet, 'Vrai ou faux ? Une question sur Lyon');
   for (const corps of [texte, html]) {
-    assert.ok(corps.includes('Le pont a brûlé.'));
-    assert.ok(!corps.includes(BASE.hook) && !corps.includes(BASE.title) && !corps.includes(PHRASE.trim()));
+    const ordre = ['Le pont a brûlé.', LIEN_OUVRIR, BASE.hook, 'raconte un petit bout', 'Réponse : faux.'].map((b) => corps.indexOf(b));
+    assert.ok(ordre.every((p, i) => p >= 0 && (i === 0 || p > ordre[i - 1])), String(ordre));
+    assert.ok(!corps.slice(0, ordre[1]).includes(BASE.title));
   }
 });
 

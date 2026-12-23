@@ -407,7 +407,7 @@ export default function SettingsScreen() {
             <View style={styles.canal}>
               <Text style={styles.canalNom}>Email</Text>
               <Text style={styles.canalTexte}>
-                Le début de l'histoire, à la même heure, si tu ne l'as pas déjà lue.
+                L'histoire complète, à la même heure, si tu ne l'as pas déjà lue.
               </Text>
             </View>
             <Switch
