@@ -12,6 +12,7 @@ import { useFocusEffect, useNavigation, useRoute, RouteProp } from '@react-navig
 import { supabase } from '../lib/supabase';
 import { Anecdote, HistoryEntry, Statistiques } from '../types';
 import { imagePubliee, tableImagesAbsente, type PhotoAnecdote } from '../lib/imageAnecdote';
+import { libelleJoker } from '../lib/serie';
 
 /** Forme renvoyée par la jointure : Supabase imbrique l'anecdote sous une clé. */
 interface HistoryRow {
@@ -203,6 +204,7 @@ export default function HistoryScreen() {
             <Text style={[styles.carnetTitre, stats.serie === 0 && styles.carnetTitreCasse]}>
               {libelleSerie(stats)}
             </Text>
+            {!!libelleJoker(stats) && <Text style={styles.carnetJoker}>{libelleJoker(stats)}</Text>}
             <Text style={styles.carnetDetail}>
               {stats.total_lues} lues ·{' '}
               <Text style={retard > 0 ? styles.carnetRetard : undefined}>
@@ -322,6 +324,7 @@ const styles = StyleSheet.create({
   // Une série cassée perd la couleur, pas la place : c'est un constat, pas
   // une alerte, et la phrase donne déjà l'action à faire.
   carnetTitreCasse: { color: '#888' },
+  carnetJoker: { fontSize: 13, color: '#666', marginTop: 4 },
   carnetDetail: { fontSize: 13, color: '#888', marginTop: 4 },
   carnetRetard: { color: '#b3402f', fontWeight: '600' },
   carnetAJour: { fontSize: 13, color: '#888', marginTop: 6 },

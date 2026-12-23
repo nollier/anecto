@@ -56,6 +56,8 @@ export interface Profile {
   timezone: string | null;
   notification_hour: string; // format HH:mm:ss
   expo_push_token: string | null;
+  /** Anecdote du jour par email, quand les notifications sont coupées. */
+  email_quotidien?: boolean;
   /** Deuxième ville suivie (facultative). */
   ville2?: string | null;
   ville2_place_id?: string | null;
@@ -115,7 +117,8 @@ export interface Statistiques {
   /**
    * Jours consécutifs où l'anecdote a été lue le jour même de son envoi.
    * Reste vivante si la dernière lecture date d'hier — la journée en cours
-   * est une occasion de la poursuivre, pas une rupture déjà consommée.
+   * est une occasion de la poursuivre, pas une rupture déjà consommée. Un jour
+   * manqué par semaine est pardonné (joker) : il relie, il n'allonge pas.
    */
   serie: number;
   record: number;
@@ -128,6 +131,14 @@ export interface Statistiques {
   non_lues: number;
   /** Lues après leur jour d'envoi. Ne répare pas la série, complète le carnet. */
   rattrapees: number;
+  /** Le joker couvrirait un prochain jour manqué. Absent avant sa migration. */
+  joker_disponible?: boolean;
+  /** Dernier jour pardonné de la série en cours (AAAA-MM-JJ). */
+  joker_jour?: string | null;
+  /** Premier jour de nouveau couvert, quand le joker a servi. */
+  joker_retour?: string | null;
+  /** Hier est manqué : lire aujourd'hui sauve la série. */
+  joker_en_jeu?: boolean;
 }
 
 export interface HistoryEntry {

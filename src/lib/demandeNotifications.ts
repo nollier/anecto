@@ -2,29 +2,31 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Device from 'expo-device';
 import { supabase } from './supabase';
 import { etatPermission, syncPushToken } from './notifications';
+import { MAX_AFFICHAGES, SuiviDemande, reprendreSuivi } from './creneauxNotif';
+import { chargerReglageEnvoi } from './reglageEnvoi';
 
-/** Deux propositions au plus, à sept jours d'écart au moins après un refus. */
-const MAX_AFFICHAGES = 2;
 const DELAI_APRES_REFUS_MS = 7 * 24 * 60 * 60 * 1000;
 
-interface Suivi {
-  affichages: number;
-  dernierRefus: number | null;
-}
+const VIDE: SuiviDemande = { affichages: 0, dernierRefus: null };
 
-const cle = (userId: string) => `anecto.demande-notif.${userId}`;
+// `v2` : l'écran avec choix de l'heure et email. L'ancienne clé est lue une
+// fois, pour reprendre le suivi là où il en était.
+const cle = (userId: string) => `anecto.demande-notif.v2.${userId}`;
+const ancienneCle = (userId: string) => `anecto.demande-notif.${userId}`;
 
-async function lireSuivi(userId: string): Promise<Suivi> {
+async function lireSuivi(userId: string): Promise<SuiviDemande> {
   try {
     const brut = await AsyncStorage.getItem(cle(userId));
-    if (brut) return { affichages: 0, dernierRefus: null, ...JSON.parse(brut) };
+    if (brut) return { ...VIDE, ...JSON.parse(brut) };
+    const ancien = await AsyncStorage.getItem(ancienneCle(userId));
+    if (ancien) return reprendreSuivi({ ...VIDE, ...JSON.parse(ancien) });
   } catch {
     // Illisible : on repart de zéro plutôt que de bloquer.
   }
-  return { affichages: 0, dernierRefus: null };
+  return { ...VIDE };
 }
 
-async function ecrireSuivi(userId: string, suivi: Suivi): Promise<void> {
+async function ecrireSuivi(userId: string, suivi: SuiviDemande): Promise<void> {
   try {
     await AsyncStorage.setItem(cle(userId), JSON.stringify(suivi));
   } catch {
@@ -37,8 +39,8 @@ async function ecrireSuivi(userId: string, suivi: Suivi): Promise<void> {
  * vient de se terminer ?
  *
  * Non si un jeton est déjà en base, si la permission est déjà accordée (on
- * enregistre alors le jeton sans rien demander), après deux propositions, ou
- * moins de sept jours après un refus.
+ * enregistre alors le jeton sans rien demander), si l'email a été choisi, après
+ * deux propositions, ou moins de sept jours après un refus.
  */
 export async function doitProposerNotifications(userId: string): Promise<boolean> {
   if (!Device.isDevice) return false;
@@ -58,7 +60,8 @@ export async function doitProposerNotifications(userId: string): Promise<boolean
   const suivi = await lireSuivi(userId);
   if (suivi.affichages >= MAX_AFFICHAGES) return false;
   if (suivi.dernierRefus && Date.now() - suivi.dernierRefus < DELAI_APRES_REFUS_MS) return false;
-  return true;
+
+  return (await chargerReglageEnvoi(userId)).parEmail !== true;
 }
 
 export async function noterAffichage(userId: string): Promise<void> {

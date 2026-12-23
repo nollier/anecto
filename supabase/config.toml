@@ -68,6 +68,10 @@ verify_jwt = false
 [functions.desinscription]
 verify_jwt = false
 
+# L'anecdote du jour par email, appelée par pg_cron avec le secret admin.
+[functions.edition-email]
+verify_jwt = false
+
 # Rappel push du vote n°1. Pas de cron ici : le SQL prévu (mercredi
 # 2 décembre 2026, 9 h, heure de Paris) est dans
 # supabase/manuel/rappel-vote.cron.sql et ne part pas avec les migrations.

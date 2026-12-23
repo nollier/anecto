@@ -46,6 +46,7 @@ src/types/                          types partagés (Profile, Anecdote, CityDeta
 supabase/functions/city-search/     proxy Google Places (clé côté serveur)
 supabase/functions/generate-anecdote/  Wikipédia + Mérimée + DeepSeek → `draft`
 supabase/functions/send-daily-notifications/  envoi push, appelé par pg_cron
+supabase/functions/edition-email/    anecdote du jour par email, sur accord, sans notification (pg_cron)
 supabase/functions/delete-account/  suppression de compte (clé de service)
 supabase/functions/rapport-quotidien/  rapport du matin par email (pg_cron)
 supabase/migrations/                schéma

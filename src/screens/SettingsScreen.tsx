@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -13,7 +13,7 @@ import {
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as Application from 'expo-application';
 import * as Updates from 'expo-updates';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { supabase } from '../lib/supabase';
 import { oublierJetonPush, registerForPushNotificationsAsync } from '../lib/notifications';
 import { connuParEnAttente, oublierConnuParEnAttente } from '../lib/connuPar';
@@ -25,6 +25,8 @@ import { repondreVoisines } from '../lib/voisinage';
 import { VilleCouverte } from '../types';
 import { alerteReseau } from '../lib/avisMagasin';
 import { champsVille2 } from '../lib/ville2';
+import { chargerReglageEnvoi, choisirEmail } from '../lib/reglageEnvoi';
+import { normaliserHeure } from '../lib/creneauxNotif';
 
 export default function SettingsScreen() {
   const navigation = useNavigation<any>();
@@ -41,10 +43,39 @@ export default function SettingsScreen() {
   // Vrai tant que le profil n'a jamais eu de ville : le premier
   // enregistrement mène directement à l'anecdote du jour, déjà disponible.
   const [premiereConfig, setPremiereConfig] = useState(true);
+  // Nul : pas de profil, ou base sans l'édition par email. L'option est cachée.
+  const [parEmail, setParEmail] = useState<boolean | null>(null);
+  // L'heure telle qu'en base (HH:MM), pour voir si elle a changé ailleurs.
+  const heureEnBase = useRef<string | null>(null);
 
   useEffect(() => {
     loadProfile();
   }, []);
+
+  // L'écran de demande de notification change l'heure et l'email, et cet
+  // onglet reste monté : sans relecture, il afficherait l'ancienne heure, et
+  // « Enregistrer » la remettrait en base. L'heure n'est reprise que si elle a
+  // changé en base, pour ne pas effacer un choix pas encore enregistré ici.
+  useFocusEffect(
+    useCallback(() => {
+      let actif = true;
+      (async () => {
+        const { data } = await supabase.auth.getUser();
+        if (!data.user) return;
+        const reglage = await chargerReglageEnvoi(data.user.id);
+        if (!actif) return;
+        setParEmail(reglage.parEmail);
+        if (heureEnBase.current && reglage.heure && reglage.heure !== heureEnBase.current) {
+          heureEnBase.current = reglage.heure;
+          const [h, m] = reglage.heure.split(':').map(Number);
+          setNotifTime(new Date(new Date().setHours(h, m, 0, 0)));
+        }
+      })().catch((err) => console.warn('Réglage d\'envoi non relu', err));
+      return () => {
+        actif = false;
+      };
+    }, [])
+  );
 
   async function loadProfile() {
     const { data: userData } = await supabase.auth.getUser();
@@ -78,6 +109,7 @@ export default function SettingsScreen() {
     if (data.notification_hour) {
       const [h, m] = data.notification_hour.split(':').map(Number);
       setNotifTime(new Date(new Date().setHours(h, m, 0, 0)));
+      heureEnBase.current = normaliserHeure(data.notification_hour);
     }
   }
 
@@ -128,6 +160,7 @@ export default function SettingsScreen() {
         alerteReseau('Erreur', error.message);
         return;
       }
+      heureEnBase.current = `${hh}:${mm}`;
       if ('connu_par_le' in connuPar) oublierConnuParEnAttente(userData.user.id);
 
       // Après l'enregistrement du profil, et jamais dans le même payload : la
@@ -201,6 +234,20 @@ export default function SettingsScreen() {
     }
   }
 
+  // Enregistré sur-le-champ, comme les villes voisines.
+  async function basculerEmail(valeur: boolean) {
+    const avant = parEmail;
+    setParEmail(valeur);
+    try {
+      const { data } = await supabase.auth.getUser();
+      if (!data.user) throw new Error('Reconnecte-toi pour enregistrer.');
+      await choisirEmail(data.user.id, valeur);
+    } catch (err) {
+      setParEmail(avant);
+      alerteReseau('Erreur', err instanceof Error ? err.message : "Le réglage n'a pas été enregistré.");
+    }
+  }
+
   function supprimerCompte() {
     Alert.alert(
       'Supprimer ton compte ?',
@@ -262,6 +309,22 @@ export default function SettingsScreen() {
             if (selected) setNotifTime(selected);
           }}
         />
+      )}
+
+      {parEmail !== null && (
+        <>
+          <Text style={styles.label}>L'anecdote par email</Text>
+          <View style={styles.voisinesLigne}>
+            <Text style={styles.voisinesTexte}>
+              Chaque jour à la même heure, tant que les notifications sont coupées sur ton téléphone.
+            </Text>
+            <Switch
+              value={parEmail}
+              onValueChange={basculerEmail}
+              accessibilityLabel="Anecdote du jour par email"
+            />
+          </View>
+        </>
       )}
 
       <Text style={styles.label}>Villes voisines</Text>

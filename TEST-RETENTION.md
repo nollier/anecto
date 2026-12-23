@@ -81,10 +81,28 @@ base à ta demande (je peux lire les tables directement).
 3. Va dans Réglages, choisis une ville et une heure, enregistre.
    **Attendu** : bascule sur l'anecdote du jour, toujours aucune demande de notifications.
 4. Lis l'anecdote en faisant défiler jusqu'à la source.
-   **Attendu** : l'écran « Recevoir ton anecdote chaque matin ? » apparaît.
-5. Sur l'iPhone : touche « Oui, je veux la recevoir », puis **Autoriser** dans la fenêtre du système.
+   **Attendu** : l'écran « Quand veux-tu ton histoire sur [Ville] ? » apparaît, avec
+   l'heure choisie à l'étape 3 déjà sélectionnée.
+5. Sur l'iPhone : choisis « Au petit-déjeuner », touche « Me prévenir à 8 h », puis **Autoriser** dans la fenêtre du système.
+   **Attendu** : Réglages affiche maintenant 08:00.
    Sur Android : touche « Pas maintenant ».
 6. **Attendu** : sur Android, l'écran ne revient pas si tu refais défiler.
+
+### A bis. Anecdote par email (compte neuf, notifications refusées)
+1. Même parcours, puis « Me prévenir » et **Refuser** dans la fenêtre du système.
+   **Attendu** : la carte « Et par email ? » prend la place de la première.
+2. Touche « Recevoir à … ». **Attendu** : « C'est noté », puis dans Réglages
+   l'interrupteur « L'anecdote par email » est activé.
+3. Le lendemain, sans ouvrir l'app avant l'heure. **Attendu** : un email avec le
+   début de l'histoire. « Lire la suite dans l'app » ouvre l'anecdote du jour.
+4. Touche « Ne plus recevoir l'anecdote par e-mail » en bas de l'email.
+   **Attendu** : page « C'est noté », et l'interrupteur est coupé dans Réglages.
+
+### A ter. Joker de série
+1. Lis deux jours de suite. **Attendu** : « 1 joker en réserve » sous la série.
+2. N'ouvre pas l'app un jour, puis lis le lendemain.
+   **Attendu** : la série continue, avec « Hier manqué : ton joker a sauvé ta série »
+   et le jour de retour du joker.
 
 ### B. J'adore et partage
 1. En bas de l'anecdote, touche « J'adore ».

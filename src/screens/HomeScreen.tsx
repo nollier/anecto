@@ -37,6 +37,7 @@ import ReglageTaille, { useTailleLecture } from '../components/ReglageTaille';
 import { alerteReseau, notifierErreurSession, planifierAvisMagasin, signalerSerie } from '../lib/avisMagasin';
 import ImageAnecdote from '../components/ImageAnecdote';
 import { chargerAnecdoteVille2 } from '../lib/ville2';
+import { libelleJoker } from '../lib/serie';
 
 /** Les trois voisines les plus proches, en toutes lettres : « Ciboure, Urrugne et Guéthary ». */
 function nommerVoisines(v: Voisinage): string {
@@ -411,6 +412,7 @@ export default function HomeScreen() {
               <Text style={styles.record}>record {stats.record}</Text>
             )}
           </View>
+          {!!libelleJoker(stats) && <Text style={styles.joker}>{libelleJoker(stats)}</Text>}
 
           {/* La relance n'existe que s'il reste quelque chose à rattraper.
               Sans retard, l'écran est exactement celui d'avant. */}
@@ -559,6 +561,7 @@ const styles = StyleSheet.create({
   // Une série cassée n'est pas une alerte : elle perd la couleur, pas la place.
   serieCassee: { color: '#888' },
   record: { fontSize: 12, color: '#aaa' },
+  joker: { marginTop: 4, fontSize: 13, color: '#666' },
   relance: {
     flexDirection: 'row',
     alignItems: 'center',
