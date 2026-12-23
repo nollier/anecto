@@ -17,7 +17,16 @@ function etiquette(p: Proposition, jour: string): string | null {
  * Rien n'est obligatoire. Sans choix, demain suit la règle habituelle, et
  * l'histoire laissée de côté reviendra un autre jour.
  */
-export default function ChoixDemain({ choix, pour = 'principale' }: { choix: Choix; pour?: VilleDuChoix }) {
+export default function ChoixDemain({
+  choix,
+  pour = 'principale',
+  onChoisie,
+}: {
+  choix: Choix;
+  pour?: VilleDuChoix;
+  /** Le choix est enregistré : l'écran le garde si ce bloc est démonté. */
+  onChoisie?: (id: string) => void;
+}) {
   const [choisie, setChoisie] = useState(choix.choisie);
   useEffect(() => setChoisie(choix.choisie), [choix]);
 
@@ -28,7 +37,9 @@ export default function ChoixDemain({ choix, pour = 'principale' }: { choix: Cho
     if (!(await choisirDemain(choix.jour, id, pour))) {
       setChoisie(avant);
       alerteReseau(t('demain.erreur'));
+      return;
     }
+    onChoisie?.(id);
   }
 
   return (

@@ -3,10 +3,8 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, Linking } from 'react-n
 import { useRoute, RouteProp } from '@react-navigation/native';
 import { supabase } from '../lib/supabase';
 import AvisAnecdote from '../components/AvisAnecdote';
-import ChoixDemain from '../components/ChoixDemain';
 import PartageAnecdote from '../components/PartageAnecdote';
 import { usePlaceClavier } from '../components/usePlaceClavier';
-import { chargerChoixDemain, type ChoixDemain as Choix } from '../lib/choixDemain';
 import { Anecdote } from '../types';
 import {
   AUTORISER_POLICE_SYSTEME,
@@ -29,29 +27,16 @@ type ParamsAnecdote = {
   Anecdote: {
     anecdote: Anecdote;
     luLe?: string;
-    /** L'histoire du jour de la deuxième ville : on y choisit celle de demain. */
-    ville2?: boolean;
   };
 };
 
 export default function AnecdoteScreen() {
   const { params } = useRoute<RouteProp<ParamsAnecdote, 'Anecdote'>>();
-  const { anecdote, luLe, ville2 } = params;
+  const { anecdote, luLe } = params;
   const { indice } = useTailleLecture();
   const scrollRef = useRef<ScrollView>(null);
   const [enSaisie, setEnSaisie] = useState(false);
   const placeClavier = usePlaceClavier(enSaisie);
-  const [choix, setChoix] = useState<Choix | null>(null);
-
-  useEffect(() => {
-    setChoix(null);
-    if (!ville2) return;
-    let actif = true;
-    chargerChoixDemain('ville2').then((c) => actif && setChoix(c));
-    return () => {
-      actif = false;
-    };
-  }, [anecdote.id, ville2]);
 
   // C'est ici que le rattrapage se constate : ouvrir une anecdote en retard
   // depuis l'historique la marque lue, au même titre que l'anecdote du jour
@@ -117,9 +102,6 @@ export default function AnecdoteScreen() {
       ) : (
         <Text style={styles.source}>Source : {anecdote.source}</Text>
       )}
-
-      {/* Comme à l'accueil : l'histoire est finie, on choisit la suivante. */}
-      {!!choix && <ChoixDemain choix={choix} pour="ville2" />}
 
       {/* Même geste qu'à l'accueil : une anecdote relue se partage aussi bien
           qu'une anecdote du jour, et c'est souvent en la relisant qu'on pense

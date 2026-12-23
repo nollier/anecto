@@ -424,7 +424,8 @@ La fonction, en `security definer`, fait dans une seule transaction :
   l'historique et incrémente `reuse_count` ;
 - la deuxième ville suit la même règle à part (`get_anecdote_ville2()`), avec
   son propre choix de demain (`choix_demain_ville2`), proposé sous son
-  histoire du jour ;
+  histoire du jour. Sur l'accueil, les deux villes ont chacune leur onglet ;
+  la deuxième n'est marquée lue qu'à l'ouverture du sien ;
 - si deux appareils appellent en même temps, l'index unique
   `(user_id, sent_on)` tranche et le perdant reçoit le choix du gagnant ;
 - plus rien à servir renvoie `null`.

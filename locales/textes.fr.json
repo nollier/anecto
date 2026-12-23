@@ -67,5 +67,10 @@
   "bilan.partagerImage": "Partager mon bilan",
   "bilan.envoyerTexte": "Envoyer en texte",
   "bilan.fermer": "Fermer",
-  "bilan.dialogue": "Envoyer mon bilan"
+  "bilan.dialogue": "Envoyer mon bilan",
+  "villes.jour": "Histoire du jour",
+  "villes.aLire": "À lire aussi",
+  "villes.lue": "Lue",
+  "villes.vide": "Rien de neuf",
+  "villes.suite": "Lire aussi {ville}"
 }

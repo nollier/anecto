@@ -97,14 +97,17 @@ export function useTailleLecture(): Valeur {
  * A- et A+, au-dessus du texte. Discrets, mais avec une zone de tap large :
  * on voit tout de suite que la lecture peut grossir, sans ouvrir les
  * réglages du téléphone. Désactivés aux deux bouts de l'échelle.
+ *
+ * `children` : ce qui tient à gauche, sur la même ligne.
  */
-export default function ReglageTaille() {
+export default function ReglageTaille({ children }: { children?: React.ReactNode }) {
   const { indice, reduire, agrandir } = useTailleLecture();
   const moinsActif = peutReduire(indice);
   const plusActif = peutAgrandir(indice);
 
   return (
     <View style={styles.rang}>
+      {!!children && <View style={styles.gauche}>{children}</View>}
       <TouchableOpacity
         style={[styles.bouton, !moinsActif && styles.inactif]}
         accessibilityRole="button"
@@ -155,6 +158,7 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 12,
   },
+  gauche: { flex: 1, minWidth: 0 },
   // 48 pt : au-dessus du minimum de 44, et le bouton grandit encore avec
   // la police système grâce au padding, sans hauteur figée.
   bouton: {

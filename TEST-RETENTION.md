@@ -120,6 +120,15 @@ base à ta demande (je peux lire les tables directement).
    **Attendu** : « Ton année sur [Ville] » sous la série. Ouvre-le, partage
    l'image puis le texte. Ferme : il quitte l'accueil et reste dans l'Historique.
 
+### A quinquies. Deux villes
+1. Réglages : choisis une deuxième ville, reviens à l'accueil.
+   **Attendu** : deux onglets au-dessus de l'histoire, le second « À lire aussi ».
+2. Touche-le. **Attendu** : son histoire s'affiche sur place, le premier onglet
+   dit « Lue », le choix de demain est celui de cette ville.
+3. Reviens au premier onglet. **Attendu** : le second dit « Lue », et le rappel
+   sous la source a disparu.
+4. Retire la deuxième ville. **Attendu** : plus d'onglets, l'accueil habituel.
+
 ### B. J'adore et partage
 1. En bas de l'anecdote, touche « J'adore ».
    **Attendu** : la carte « Merci ! Envoyer cette histoire à un proche ? ».
