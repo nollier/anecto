@@ -11,6 +11,12 @@ const ICI = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATION = readFileSync(
   path.resolve(ICI, '../../migrations/20261223093121_edition_email.sql'), 'utf8',
 );
+// Le premier envoi attend le 25 décembre 2026 : ramené au passé pour tester le
+// reste des règles, quel que soit le jour où tournent les tests.
+const PUSH_ET_EMAIL = readFileSync(
+  path.resolve(ICI, '../../migrations/20261223230000_push_et_email.sql'), 'utf8',
+);
+const OUVERT = PUSH_ET_EMAIL.replace("date '2026-12-25'", "date '2020-01-01'");
 const ID = '123e4567-e89b-12d3-a456-426614174000';
 const ANECDOTE = '223e4567-e89b-12d3-a456-426614174000';
 
@@ -22,7 +28,8 @@ const STUB = `
   create table auth.users (id uuid primary key, email text);
   create table public.profiles (
     id uuid primary key, city text, city_place_id text, timezone text,
-    notification_hour time not null default '21:00', expo_push_token text
+    notification_hour time not null default '21:00', expo_push_token text,
+    annonces_email boolean not null default true, relances_email boolean not null default true
   );
   create table public.anecdotes (id uuid primary key);
   create table public.user_anecdote_history (
@@ -42,11 +49,23 @@ const STUB = `
 `;
 
 let db: PGlite;
+let anciens: unknown[];
 
 before(async () => {
   db = await PGlite.create();
   await db.exec(STUB);
   await db.exec(MIGRATION);
+  // Trois comptes d'avant : sans refus, annonces refusées, relances refusées.
+  await db.exec(`
+    insert into public.profiles (id, city, annonces_email, relances_email, expo_push_token) values
+      ('00000000-0000-4000-8000-000000000001', 'A', true, true, 'j1'),
+      ('00000000-0000-4000-8000-000000000002', 'B', false, true, 'j2'),
+      ('00000000-0000-4000-8000-000000000003', 'C', true, false, null);
+  `);
+  await db.exec(OUVERT);
+  anciens = (await db.query(
+    'select city, email_quotidien as email, push_quotidien as push, expo_push_token as jeton from public.profiles order by city',
+  )).rows;
 });
 
 // Un lecteur à qui l'email est dû maintenant. Chaque test retire une condition.
@@ -83,14 +102,33 @@ test('part à l’heure choisie, avec l’adresse et le jour local', async () =>
   assert.deepEqual(r.rows, [{ user_id: ID, email: 'lecteur@exemple.fr', ok: true }]);
 });
 
-test('jamais sans accord, et personne n’est inscrit d’office', async () => {
+test('les deux canaux sont actifs au départ, sauf email chez qui en avait déjà refusé un', async () => {
+  assert.deepEqual(anciens, [
+    { city: 'A', email: true, push: true, jeton: 'j1' },
+    { city: 'B', email: false, push: true, jeton: 'j2' },
+    { city: 'C', email: false, push: true, jeton: null },
+  ]);
   await db.exec('update public.profiles set email_quotidien = default');
+  assert.equal(await dus(), 1);
+});
+
+test('email coupé : rien ; avec ou sans notification : il part', async () => {
+  await db.exec("update public.profiles set expo_push_token = 'ExponentPushToken[x]'");
+  assert.equal(await dus(), 1);
+  await db.exec('update public.profiles set email_quotidien = false');
   assert.equal(await dus(), 0);
 });
 
-test('jamais en plus d’une notification', async () => {
-  await db.exec("update public.profiles set expo_push_token = 'ExponentPushToken[x]'");
-  assert.equal(await dus(), 0);
+test('notifications coupées : jeton effacé, et refusé tant qu’elles le restent', async () => {
+  const jeton = async (sql: string) => {
+    await db.exec(sql);
+    return (await db.query<{ j: string | null }>('select expo_push_token as j from public.profiles')).rows[0].j;
+  };
+  assert.equal(await jeton("update public.profiles set expo_push_token = 'x'"), 'x');
+  assert.equal(await jeton('update public.profiles set push_quotidien = false'), null);
+  assert.equal(await jeton("update public.profiles set expo_push_token = 'x'"), null);
+  assert.equal(await dus(), 1, 'l’email continue');
+  assert.equal(await jeton("update public.profiles set push_quotidien = true, expo_push_token = 'x'"), 'x');
 });
 
 test('pas à une autre heure', async () => {
@@ -129,11 +167,22 @@ test('la liste des mesures accepte les nouveaux types et refuse les inconnus', a
   await assert.rejects(db.exec("insert into public.evenements values ('coquille')"));
 });
 
+test('premier envoi le 25 décembre 2026, et rejouer ne réinscrit personne', async () => {
+  await db.exec('update public.profiles set email_quotidien = false');
+  await db.exec(PUSH_ET_EMAIL.replace("date '2026-12-25'", "(now() at time zone 'Europe/Paris')::date + 1"));
+  assert.equal((await db.query('select 1 from public.profiles where email_quotidien')).rows.length, 0);
+  await db.exec('update public.profiles set email_quotidien = true');
+  assert.equal(await dus(), 0);
+  await db.exec(OUVERT);
+  assert.equal(await dus(), 1);
+});
+
 test('rien n’est ouvert à l’app, et la migration se rejoue sans doubler le cron', async () => {
   const r = await db.query<{ f: boolean; t: boolean }>(`
     select has_function_privilege('authenticated', 'public.editions_a_envoyer(int)', 'execute') as f,
            has_table_privilege('authenticated', 'public.editions_email', 'select') as t`);
   assert.deepEqual(r.rows[0], { f: false, t: false });
   await db.exec(MIGRATION);
+  await db.exec(OUVERT);
   assert.equal((await db.query("select 1 from cron.job where jobname = 'anecto-editions-email'")).rows.length, 1);
 });

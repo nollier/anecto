@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { extrait, LIEN_OUVRIR, messageEdition } from './message.ts';
+import { enTete, extrait, LIEN_OUVRIR, messageEdition } from './message.ts';
 import { entetesDesinscription, jetonEdition, lienDesinscriptionEdition } from './jeton.ts';
 import { jetonEdition as jetonVerifie, jetonRelance } from '../desinscription/jeton.ts';
 
@@ -41,6 +41,15 @@ test('jour de quiz : ni titre, ni accroche, ni début du texte', () => {
 test('sans accroche, le titre prend sa place ; le HTML est échappé', () => {
   const { html } = messageEdition({ ...BASE, hook: null, title: 'Le <pont> & lui' }, LIEN);
   assert.ok(html.includes('Le &lt;pont&gt; &amp; lui'));
+});
+
+test('l’accroche qui répète le début du texte laisse la place au titre', () => {
+  const debut = 'En 1829, le pont de bois brûle en une nuit devant toute la ville réunie.';
+  const accroche = 'En 1829, le pont de bois brûle en une nuit';
+  assert.equal(enTete('Les flammes du quai', accroche, debut), 'Les flammes du quai');
+  assert.equal(enTete('Les flammes du quai', 'Personne ne l’a vu venir', debut), 'Personne ne l’a vu venir');
+  // Un titre aussi répétitif n'apporte rien : l'accroche reste.
+  assert.equal(enTete('Le pont de bois brûle', accroche, debut), accroche);
 });
 
 test('extrait : coupé entre deux phrases, jamais au-delà de 320 caractères', () => {

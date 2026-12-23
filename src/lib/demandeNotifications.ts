@@ -40,8 +40,9 @@ async function ecrireSuivi(userId: string, suivi: SuiviDemande): Promise<void> {
  * vient de se terminer ?
  *
  * Non si un jeton est déjà en base, si la permission est déjà accordée (on
- * enregistre alors le jeton sans rien demander), si l'email a été choisi, après
- * deux propositions, ou moins de sept jours après un refus.
+ * enregistre alors le jeton sans rien demander), si le lecteur a coupé les
+ * notifications (dans les Réglages, ou en préférant l'email), après deux
+ * propositions, ou moins de sept jours après un refus.
  */
 export async function doitProposerNotifications(userId: string): Promise<boolean> {
   if (!Device.isDevice) return false;
@@ -64,7 +65,7 @@ export async function doitProposerNotifications(userId: string): Promise<boolean
   if (suivi.affichages >= MAX_AFFICHAGES) return false;
   if (suivi.dernierRefus && Date.now() - suivi.dernierRefus < DELAI_APRES_REFUS_MS) return false;
 
-  return (await chargerReglageEnvoi(userId)).parEmail !== true;
+  return (await chargerReglageEnvoi(userId)).parPush !== false;
 }
 
 export async function noterAffichage(userId: string): Promise<void> {

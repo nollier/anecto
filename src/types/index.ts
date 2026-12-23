@@ -56,8 +56,10 @@ export interface Profile {
   timezone: string | null;
   notification_hour: string; // format HH:mm:ss
   expo_push_token: string | null;
-  /** Anecdote du jour par email, quand les notifications sont coupées. */
+  /** Anecdote du jour par email. Actif au départ. */
   email_quotidien?: boolean;
+  /** Faux : aucune notification, et la base refuse le jeton. Actif au départ. */
+  push_quotidien?: boolean;
   /** Deuxième ville suivie (facultative). */
   ville2?: string | null;
   ville2_place_id?: string | null;

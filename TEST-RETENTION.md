@@ -88,14 +88,17 @@ base à ta demande (je peux lire les tables directement).
    Sur Android : touche « Pas maintenant ».
 6. **Attendu** : sur Android, l'écran ne revient pas si tu refais défiler.
 
-### A bis. Anecdote par email (compte neuf, notifications refusées)
+### A bis. Notification et email (compte neuf)
 1. Même parcours, puis « Me prévenir » et **Refuser** dans la fenêtre du système.
-   **Attendu** : la carte « Et par email ? » prend la place de la première.
-2. Touche « Recevoir à … ». **Attendu** : « C'est noté », puis dans Réglages
-   l'interrupteur « L'anecdote par email » est activé.
-3. Le lendemain, sans ouvrir l'app avant l'heure. **Attendu** : un email avec le
+   **Attendu** : « C'est noté », l'histoire arrivera par email.
+2. Ouvre Réglages, « Comment la recevoir ». **Attendu** : Email activé,
+   Notification coupée. Active Notification : l'app ouvre la fenêtre du système
+   ou les réglages du téléphone. Au retour, l'interrupteur dit la vérité.
+3. Coupe Notification, puis ferme et rouvre l'app. **Attendu** : elle reste
+   coupée, et aucune notification n'arrive, pas même un rappel du soir.
+4. Le lendemain, sans ouvrir l'app avant l'heure. **Attendu** : un email avec le
    début de l'histoire. « Lire la suite dans l'app » ouvre l'anecdote du jour.
-4. Touche « Ne plus recevoir l'anecdote par e-mail » en bas de l'email.
+5. Touche « Ne plus recevoir l'anecdote par e-mail » en bas de l'email.
    **Attendu** : page « C'est noté », et l'interrupteur est coupé dans Réglages.
 
 ### A ter. Joker de série

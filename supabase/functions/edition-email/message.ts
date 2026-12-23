@@ -50,6 +50,27 @@ export function extrait(corps: string): string {
   return texte.slice(0, fin);
 }
 
+const MOTS = /[\p{L}\p{N}]{4,}/gu;
+
+/** Part des mots de `phrase` déjà présents dans `texte`, de 0 à 1. */
+function repetition(phrase: string, texte: string): number {
+  const mots = phrase.toLowerCase().match(MOTS) ?? [];
+  const deja = new Set(texte.toLowerCase().match(MOTS) ?? []);
+  return mots.length === 0 ? 0 : mots.filter((m) => deja.has(m)).length / mots.length;
+}
+
+/**
+ * L'accroche, sauf si elle dit la même chose que le début affiché juste
+ * dessous (une histoire sur trois) : le titre prend alors sa place, s'il se
+ * répète moins.
+ */
+export function enTete(titre: string, accroche: string | null, debut: string): string {
+  const a = accroche?.trim();
+  if (!a) return titre;
+  const r = repetition(a, debut);
+  return r >= 0.7 && repetition(titre, debut) < r ? titre : a;
+}
+
 export function messageEdition(
   a: AnecdoteDuJour,
   lienDesinscription: string,
@@ -60,12 +81,12 @@ export function messageEdition(
   const surtitre = quiz
     ? `Vrai ou faux ? · ${a.city}`
     : `Anecdote du jour · ${a.city}${a.period ? ` · ${a.period}` : ''}`;
-  const titre = quiz ? a.quiz_affirmation! : a.hook?.trim() || a.title;
   const debut = quiz ? "Réponds, puis découvre l'histoire vraie." : extrait(a.body);
+  const titre = quiz ? a.quiz_affirmation! : enTete(a.title, a.hook, debut);
   const bouton = quiz ? "Répondre dans l'app" : "Lire la suite dans l'app";
   const sujet = quiz ? `Vrai ou faux ? Une question sur ${a.city}` : `${a.city} : ${a.title}`;
   const pied =
-    "Tu reçois cet e-mail parce que tu as choisi l'anecdote du jour par e-mail. L'heure se change dans les Réglages de l'app.";
+    "Tu reçois ton histoire du jour car tu as un compte Anecto. Notification, email ou les deux, et à quelle heure : tu choisis dans les Réglages de l'app.";
 
   const texte = [
     surtitre,

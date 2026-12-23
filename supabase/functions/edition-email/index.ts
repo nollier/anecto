@@ -1,10 +1,13 @@
-// L'anecdote du jour par email, pour les lecteurs sans notification qui l'ont
-// demandé (`profiles.email_quotidien`).
+// L'anecdote du jour par email, avec ou sans notification
+// (`profiles.email_quotidien`, actif au départ).
 //
 // Appelée toutes les 15 minutes par pg_cron, via `declencher_editions_email`.
 // `editions_a_envoyer` décide à qui écrire. La ligne de `editions_email` est
 // réservée avant l'envoi : sa clé (user_id, jour) empêche un doublon si deux
 // passages se chevauchent. Un envoi en échec rend sa réservation.
+//
+// `{"essai": "<user_id>"}` envoie tout de suite l'email du jour à ce seul
+// compte, sans rien réserver : pour juger la mise en page dans une vraie boîte.
 
 import { createClient } from 'npm:@supabase/supabase-js@^2';
 import { corsHeaders, fail, json } from './http.ts';
@@ -40,6 +43,34 @@ Deno.serve(async (req) => {
   }
 
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+  const base = `${SUPABASE_URL}/functions/v1`;
+
+  const corps = await req.json().catch(() => null);
+  // La présence du champ suffit à sortir : un essai mal rempli ne doit jamais
+  // se transformer en envoi à tous.
+  if (corps && typeof corps === 'object' && 'essai' in corps) {
+    if (typeof corps.essai !== 'string') return fail('Compte manquant.', 400);
+    const [{ data: compte, error: inconnu }, { data: anecdote, error: lecture }] = await Promise.all([
+      supabase.auth.admin.getUserById(corps.essai),
+      supabase.rpc('get_daily_anecdote_for', { p_user: corps.essai }),
+    ]);
+    if (inconnu || !compte.user?.email) return fail('Compte introuvable, ou sans adresse.', 404);
+    if (lecture || !anecdote?.id) return fail('Aucune anecdote pour ce compte.', 404);
+
+    const envoi = await ouvrirEnvoi(reglages);
+    try {
+      const lien = await lienDesinscriptionEdition(base, corps.essai, SECRET_DESINSCRIPTION);
+      const { sujet, texte, html } = messageEdition(anecdote as AnecdoteDuJour, lien);
+      await envoi.envoyer(compte.user.email, sujet, texte, html, entetesDesinscription(lien));
+    } catch (err) {
+      console.error('edition-email, essai', err);
+      return json({ error: String(err) }, 502);
+    } finally {
+      await envoi.fermer().catch((err) => console.error('Fermeture SMTP', err));
+    }
+    return json({ essai: true, envoyes: 1 });
+  }
+
   const { data, error } = await supabase.rpc('editions_a_envoyer', {
     p_window_minutes: FENETRE_MINUTES,
   });
@@ -51,7 +82,6 @@ Deno.serve(async (req) => {
   const cibles = (data ?? []) as Cible[];
   if (cibles.length === 0) return json({ dus: 0, envoyes: 0 });
 
-  const base = `${SUPABASE_URL}/functions/v1`;
   const problemes: string[] = [];
   let envoyes = 0;
   const envoi = await ouvrirEnvoi(reglages);

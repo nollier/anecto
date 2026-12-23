@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { creneauxProposes, libelleHeure, normaliserHeure, reprendreSuivi } from './creneauxNotif.ts';
+import { creneauxProposes, libelleHeure, normaliserHeure, phraseCanaux, reprendreSuivi } from './creneauxNotif.ts';
 
 test('les heures de la base et leur lecture', () => {
   assert.equal(normaliserHeure('21:00:00'), '21:00');
@@ -22,4 +22,11 @@ test('trois créneaux, plus l’heure du lecteur si elle est autre, dans l’ord
 test('qui avait épuisé l’ancien écran voit le nouveau une fois, sans raccourcir le délai', () => {
   assert.deepEqual(reprendreSuivi({ affichages: 2, dernierRefus: 42 }), { affichages: 1, dernierRefus: 42 });
   assert.deepEqual(reprendreSuivi({ affichages: 0, dernierRefus: null }), { affichages: 0, dernierRefus: null });
+});
+
+test('la confirmation des Réglages dit par où l’histoire arrive', () => {
+  assert.equal(phraseCanaux(true, true, '21:00'), 'chaque jour à 21\u00a0h, en notification et par email.');
+  assert.equal(phraseCanaux(true, false, '08:15'), 'chaque jour à 8\u00a0h\u00a015, en notification.');
+  assert.equal(phraseCanaux(false, true, '08:00'), 'chaque jour à 8\u00a0h, par email.');
+  assert.match(phraseCanaux(false, false, '08:00'), /accueil/);
 });

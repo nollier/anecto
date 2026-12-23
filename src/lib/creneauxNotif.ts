@@ -23,6 +23,13 @@ export function libelleHeure(heure: string): string {
   return `${Number(h)}\u00a0h${m === '00' ? '' : `\u00a0${m}`}`;
 }
 
+/** La fin de « Anecdotes de Lyon : … », dans la confirmation des Réglages. */
+export function phraseCanaux(push: boolean, email: boolean, heure: string): string {
+  if (!push && !email) return "elles t'attendent chaque jour sur l'accueil.";
+  const canaux = push && email ? 'en notification et par email' : push ? 'en notification' : 'par email';
+  return `chaque jour à ${libelleHeure(heure)}, ${canaux}.`;
+}
+
 /**
  * Les créneaux à proposer. L'heure déjà réglée par le lecteur y figure
  * toujours : l'écran ne doit ni la cacher, ni la remplacer sans le dire.

@@ -60,7 +60,8 @@ function noel2026({ ville, lues }: Lecteur, desinscription: string): Message {
   const sujet = "C'est Noël sur Anecto : tes nouveautés sont là";
   const titre = `Joyeux Noël ! ${nouveautes.length === 5 ? 'Cinq' : 'Quatre'} nouveautés pour toi`;
   const intro = 'Merci de lire Anecto. Voici ce qui change dans ton app à partir de maintenant.';
-  const email = "Pas de notifications sur ton téléphone ? Active « L'anecdote par email » dans les Réglages.";
+  const email =
+    "Nouveau dès demain : l'histoire du jour arrive aussi par email. Notification, email ou les deux, tu choisis dans les Réglages.";
   const aide =
     "Tu ne vois rien de neuf ? Mets Anecto à jour depuis l'App Store ou Google Play, puis ferme l'app et rouvre-la deux fois.";
 

@@ -13,7 +13,7 @@ import {
 import { activerNotifications, etatPermission } from '../lib/notifications';
 import { noterAffichage, noterRefus } from '../lib/demandeNotifications';
 import { creneauxProposes, libelleHeure } from '../lib/creneauxNotif';
-import { chargerReglageEnvoi, choisirEmail, enregistrerHeure } from '../lib/reglageEnvoi';
+import { chargerReglageEnvoi, choisirEmailSeul, enregistrerHeure } from '../lib/reglageEnvoi';
 import { noter } from '../lib/mesure';
 import { t } from '../lib/textes';
 
@@ -26,8 +26,9 @@ type Props = {
 /**
  * demandable : la fenêtre du système peut encore s'afficher.
  * reglages   : refus antérieur, seuls les réglages du téléphone restent.
- * email      : la notification vient d'être refusée, on propose l'email.
- * confirme   : l'email est choisi. Dit dans la carte, pas dans une alerte :
+ * email      : la notification vient d'être refusée, et l'email est coupé : on
+ *              le propose.
+ * confirme   : l'histoire arrivera par email. Dit dans la carte, pas dans une alerte :
  *              sur iOS, une alerte lancée pendant la fermeture d'une fenêtre
  *              modale peut ne jamais s'afficher.
  */
@@ -53,19 +54,20 @@ export default function DemandeNotifications({ userId, ville, onFerme }: Props) 
   const [enCours, setEnCours] = useState(false);
   const [heureProfil, setHeureProfil] = useState<string | null>(null);
   const [heure, setHeure] = useState(HEURE_PAR_DEFAUT);
-  const [emailPossible, setEmailPossible] = useState(false);
+  // Null : l'email n'est pas proposé. Il est actif au départ.
+  const [parEmail, setParEmail] = useState<boolean | null>(null);
 
   useEffect(() => {
     let actif = true;
     (async () => {
       const [permission, reglage] = await Promise.all([
         etatPermission(),
-        chargerReglageEnvoi(userId).catch(() => ({ heure: null, parEmail: null })),
+        chargerReglageEnvoi(userId).catch(() => ({ heure: null, parEmail: null, parPush: null })),
       ]);
       if (!actif) return;
       setHeureProfil(reglage.heure);
       setHeure(reglage.heure ?? HEURE_PAR_DEFAUT);
-      setEmailPossible(reglage.parEmail !== null);
+      setParEmail(reglage.parEmail);
       setEtat(permission === 'reglages' ? 'reglages' : 'demandable');
       noterAffichage(userId);
       noter('demande_notif_affichee', {
@@ -112,15 +114,15 @@ export default function DemandeNotifications({ userId, ville, onFerme }: Props) 
     }
     noter('demande_notif_refusee', { via: 'systeme' });
     noterRefus(userId);
-    if (emailPossible) setEtat('email');
-    else onFerme();
+    if (parEmail === null) onFerme();
+    else setEtat(parEmail ? 'confirme' : 'email');
   }
 
   async function accepterEmail() {
     const via = etat === 'email' ? 'apres_refus' : 'ecran';
     setEnCours(true);
     try {
-      await choisirEmail(userId, true, heure);
+      await choisirEmailSeul(userId, heure);
     } catch {
       setEnCours(false);
       Alert.alert(t('demandeNotif.erreur'));
@@ -219,7 +221,7 @@ export default function DemandeNotifications({ userId, ville, onFerme }: Props) 
                           })}
                     </Text>
                   </TouchableOpacity>
-                  {etat !== 'email' && emailPossible && (
+                  {etat !== 'email' && parEmail !== null && (
                     <TouchableOpacity
                       style={styles.lien}
                       accessibilityRole="button"
