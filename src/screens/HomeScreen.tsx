@@ -38,6 +38,11 @@ import { alerteReseau, notifierErreurSession, planifierAvisMagasin, signalerSeri
 import ImageAnecdote from '../components/ImageAnecdote';
 import { chargerAnecdoteVille2 } from '../lib/ville2';
 import { libelleJoker } from '../lib/serie';
+import { libelleAnniversaire } from '../lib/anniversaire';
+import ChoixDemain from '../components/ChoixDemain';
+import { chargerChoixDemain, type ChoixDemain as Choix } from '../lib/choixDemain';
+import BilanAnnee from '../components/BilanAnnee';
+import { bilanDejaVu, chargerBilan, type BilanMontrable } from '../lib/monBilan';
 
 /** Les trois voisines les plus proches, en toutes lettres : « Ciboure, Urrugne et Guéthary ». */
 function nommerVoisines(v: Voisinage): string {
@@ -122,6 +127,8 @@ export default function HomeScreen() {
   const [stats, setStats] = useState<Statistiques | null>(null);
   const [voisinage, setVoisinage] = useState<Voisinage | null>(null);
   const [anecdoteVille2, setAnecdoteVille2] = useState<Anecdote | null>(null);
+  const [choix, setChoix] = useState<Choix | null>(null);
+  const [bilan, setBilan] = useState<BilanMontrable | null>(null);
   const scrollRef = useRef<ScrollView>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [demandeNotif, setDemandeNotif] = useState(false);
@@ -246,11 +253,19 @@ export default function HomeScreen() {
     if (statsDuJour) void signalerSerie(statsDuJour.serie);
 
     // Après l'anecdote du jour : celle qu'on vient de servir ne compte plus
-    // dans ce qu'il reste à lire.
-    setVoisinage(await chargerVoisinage());
-
-    // Après l'anecdote principale : sans deuxième ville, rien ne change.
-    setAnecdoteVille2(await chargerAnecdoteVille2());
+    // dans ce qu'il reste à lire, ni parmi les choix de demain. Ensemble, pour
+    // ne pas allonger l'attente ; affichés d'un coup, pour ne rien décaler.
+    const [autour, ville2, demain, annee] = await Promise.all([
+      chargerVoisinage(),
+      chargerAnecdoteVille2(),
+      dujour ? chargerChoixDemain() : null,
+      dujour ? chargerBilan() : null,
+    ]);
+    const bilanVu = annee ? await bilanDejaVu(annee.annee) : true;
+    setVoisinage(autour);
+    setAnecdoteVille2(ville2);
+    setChoix(demain);
+    setBilan(bilanVu ? null : annee);
 
     setLoading(false);
     setRefreshing(false);
@@ -290,7 +305,7 @@ export default function HomeScreen() {
       setQuiz({ phase: 'aucun' });
       return;
     }
-    setQuiz({ phase: 'resultat', juste: resultat.juste, scores: resultat.scores });
+    setQuiz({ phase: 'resultat', ...resultat });
     scrollRef.current?.scrollTo({ y: 0, animated: false });
     // Après le résultat affiché, et seulement s'il est juste. Le délai est
     // dans `planifierAvisMagasin`, pas dans le bouton Vrai / Faux.
@@ -442,6 +457,9 @@ export default function HomeScreen() {
         </View>
       )}
 
+      {/* Une fois par an, sous la série : ouvert ou écarté, il s'en va. */}
+      {!!bilan && <BilanAnnee bilan={bilan} onFerme={() => setBilan(null)} />}
+
       {/* L'accord se demande en haut, mais sous la série : il ne doit pas
           passer avant ce qu'on vient chercher en ouvrant l'app. */}
       {proposerVoisines(voisinage) && <CarteVoisines voisinage={voisinage!} onRepondre={repondre} />}
@@ -463,13 +481,21 @@ export default function HomeScreen() {
       ) : (
       <>
       {quiz.phase === 'resultat' && (
-        <ResultatQuiz anecdote={anecdote} juste={quiz.juste} scores={quiz.scores} />
+        <ResultatQuiz
+          anecdote={anecdote}
+          juste={quiz.juste}
+          scores={quiz.scores}
+          lecteurs={quiz.lecteurs}
+        />
       )}
 
       <Text style={styles.eyebrow}>
         📖 Anecdote du jour · {anecdote.city}
         {anecdote.period ? ` · ${anecdote.period}` : ''}
       </Text>
+      {!!libelleAnniversaire(anecdote) && (
+        <Text style={styles.anniversaire}>{libelleAnniversaire(anecdote)}</Text>
+      )}
       {/* L'accroche porte le titre à l'écran. `title` reste l'étiquette courte
           de la notification — les anecdotes générées avant l'accroche n'en ont
           pas, d'où le repli. Les deux suivent le même palier. */}
@@ -510,6 +536,9 @@ export default function HomeScreen() {
       {/* Le partage vient après la source, jamais avant : ce qu'on transmet à
           un proche, c'est l'anecdote et sa preuve, dans cet ordre. */}
       {quiz.phase === 'resultat' && <PartageResultatQuiz anecdote={anecdote} juste={quiz.juste} />}
+
+      {/* L'histoire est finie : c'est le moment de donner envie de demain. */}
+      {!!choix && <ChoixDemain choix={choix} />}
 
       <PartageAnecdote anecdote={anecdote} />
 
@@ -578,6 +607,7 @@ const styles = StyleSheet.create({
   ajour: { marginTop: 8, fontSize: 13, color: '#888' },
   ajourFort: { color: '#1a1a1a', fontWeight: '600' },
   eyebrow: { fontSize: 13, color: '#888', marginBottom: 8, fontWeight: '600' },
+  anniversaire: { fontSize: 14, lineHeight: 20, color: '#b3402f', marginBottom: 8, fontWeight: '700' },
   voisineLibelle: { fontSize: 13, color: '#b3402f', fontWeight: '700', marginBottom: 4 },
   voisinesCarte: {
     alignSelf: 'stretch',

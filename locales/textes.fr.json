@@ -54,5 +54,18 @@
   "quiz.partagerBouton": "Partager mon résultat",
   "quiz.partageTrouve": "Anecto, {ville}, {date} : j'ai trouvé ✅ Et toi, vrai ou faux ?",
   "quiz.partageRate": "Anecto, {ville}, {date} : je me suis fait avoir ❌ Et toi, vrai ou faux ?",
-  "quiz.erreur": "Ta réponse n'a pas pu être enregistrée. Voici l'histoire du jour."
+  "quiz.erreur": "Ta réponse n'a pas pu être enregistrée. Voici l'histoire du jour.",
+  "demain.titre": "Demain, tu préfères laquelle ?",
+  "demain.anniversaire": "C'était un {date}",
+  "demain.aide": "Touche celle que tu veux lire demain. L'autre reviendra un autre jour.",
+  "demain.choisie": "C'est noté, elle t'attend demain. Tu peux encore changer.",
+  "demain.erreur": "Ton choix n'a pas pu être enregistré. Vérifie ta connexion et réessaie.",
+  "bilan.titre": "Ton année sur {ville}",
+  "bilan.titreImage": "Mon année sur {ville}",
+  "bilan.voir": "Regarde ton bilan {annee}",
+  "bilan.ecarter": "Masquer le bilan",
+  "bilan.partagerImage": "Partager mon bilan",
+  "bilan.envoyerTexte": "Envoyer en texte",
+  "bilan.fermer": "Fermer",
+  "bilan.dialogue": "Envoyer mon bilan"
 }

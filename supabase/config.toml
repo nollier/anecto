@@ -47,6 +47,10 @@ verify_jwt = false
 [functions.prevenir-voisines]
 verify_jwt = false
 
+# Email des nouveautés : appel manuel, secret admin.
+[functions.annonce-nouveautes]
+verify_jwt = false
+
 # Annonce des votes (push + email), appelée par pg_cron avec le secret admin.
 [functions.annonce-vote]
 verify_jwt = false

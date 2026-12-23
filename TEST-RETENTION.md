@@ -104,6 +104,19 @@ base à ta demande (je peux lire les tables directement).
    **Attendu** : la série continue, avec « Hier manqué : ton joker a sauvé ta série »
    et le jour de retour du joker.
 
+### A quater. Choix de demain, anniversaire, bilan
+1. Lis l'anecdote du jour jusqu'à la source.
+   **Attendu** : « Demain, tu préfères laquelle ? » et deux histoires.
+2. Touche l'une, puis l'autre. **Attendu** : la coche suit, « C'est noté ».
+3. Ferme et rouvre l'app. **Attendu** : les deux mêmes histoires, ton choix coché.
+4. Le lendemain. **Attendu** : c'est l'histoire choisie qui est servie.
+5. Le jour anniversaire d'une histoire (24 décembre à Bordeaux : l'hôpital de
+   Vital Carles), sans choix fait la veille.
+   **Attendu** : « C'était un 24 décembre, il y a … ans » au-dessus du titre.
+6. Du 20 décembre au 10 janvier, avec au moins cinq histoires lues.
+   **Attendu** : « Ton année sur [Ville] » sous la série. Ouvre-le, partage
+   l'image puis le texte. Ferme : il quitte l'accueil et reste dans l'Historique.
+
 ### B. J'adore et partage
 1. En bas de l'anecdote, touche « J'adore ».
    **Attendu** : la carte « Merci ! Envoyer cette histoire à un proche ? ».
@@ -120,6 +133,9 @@ base à ta demande (je peux lire les tables directement).
 4. En bas, « Partager mon résultat ».
    **Attendu** : « Anecto, [Ville], [date] : j'ai trouvé ✅ Et toi, vrai ou faux ? » + liens, sans la réponse.
 5. Recharge l'écran. **Attendu** : la question ne revient pas, le résultat reste affiché.
+
+6. Sur une question à dix réponses ou plus.
+   **Attendu** : « … lecteurs sur 10 se sont trompés » sous la réponse.
 
 ### D. Rappel du soir (iPhone, notifications autorisées)
 1. Dis-moi « prêt pour le rappel » : je règle ton compte de test pour qu'un

@@ -94,6 +94,10 @@ export interface Anecdote {
   /** « Vrai ou faux ? » montré avant le texte. Nul : pas de quiz. */
   quiz_affirmation?: string | null;
   quiz_reponse?: boolean | null;
+  /** Jour de l'événement (AAAA-MM-JJ), quand il est connu avec certitude. */
+  date_evenement?: string | null;
+  /** Années écoulées, le jour anniversaire seulement. Calculé à l'envoi. */
+  anniversaire?: number | null;
   /**
    * Image publiée, ou null. Absente tant que la migration n'est pas appliquée
    * ou qu'aucune photo n'a été retenue : l'écran n'affiche alors rien de plus.

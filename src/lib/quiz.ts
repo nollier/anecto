@@ -5,11 +5,17 @@ import { noter } from './mesure';
 import { t } from './textes';
 import { LIEN_APP_STORE, lienGooglePlay } from './partage';
 import { Anecdote, ScoresQuiz } from '../types';
+import type { ScoreLecteurs } from './scoreLecteurs';
 
 export type EtatQuiz =
   | { phase: 'aucun' }
   | { phase: 'question' }
-  | { phase: 'resultat'; juste: boolean; scores: ScoresQuiz | null };
+  | {
+      phase: 'resultat';
+      juste: boolean;
+      scores: ScoresQuiz | null;
+      lecteurs: ScoreLecteurs | null;
+    };
 
 const clePasse = (anecdoteId: string) => `anecto.quiz.passe.${anecdoteId}`;
 const CLE_SCORES = 'anecto.quiz.scores';
@@ -31,7 +37,10 @@ export async function chargerEtatQuiz(a: Anecdote, userId: string): Promise<Etat
     .eq('user_id', userId)
     .eq('anecdote_id', a.id)
     .maybeSingle();
-  if (data) return { phase: 'resultat', juste: data.juste, scores: await scoresEnCache() };
+  if (data) {
+    const [scores, lecteurs] = await Promise.all([scoresEnCache(), chargerScoreLecteurs(a.id)]);
+    return { phase: 'resultat', juste: data.juste, scores, lecteurs };
+  }
 
   try {
     if (await AsyncStorage.getItem(clePasse(a.id))) return { phase: 'aucun' };
@@ -41,11 +50,30 @@ export async function chargerEtatQuiz(a: Anecdote, userId: string): Promise<Etat
   return { phase: 'question' };
 }
 
+/** Au-delà, le résultat s'affiche sans le score des autres. */
+const ATTENTE_SCORE_MS = 1500;
+
+/**
+ * Les réponses de tous les lecteurs. Chargées avant d'afficher le résultat,
+ * pour que l'écran ne bouge pas ensuite, mais sans jamais le faire attendre.
+ */
+async function chargerScoreLecteurs(anecdoteId: string): Promise<ScoreLecteurs | null> {
+  const demande = supabase
+    .rpc('score_lecteurs_quiz', { p_anecdote_id: anecdoteId })
+    .then(({ data }) => (data as ScoreLecteurs[] | null)?.[0] ?? null);
+  const delai = new Promise<null>((fin) => setTimeout(() => fin(null), ATTENTE_SCORE_MS));
+  try {
+    return await Promise.race([demande, delai]);
+  } catch {
+    return null;
+  }
+}
+
 /** Juge la réponse côté serveur. `null` si l'enregistrement a échoué. */
 export async function repondreQuiz(
   a: Anecdote,
   reponse: boolean
-): Promise<{ juste: boolean; scores: ScoresQuiz } | null> {
+): Promise<{ juste: boolean; scores: ScoresQuiz; lecteurs: ScoreLecteurs | null } | null> {
   const { data, error } = await supabase.rpc('repondre_quiz', {
     p_anecdote_id: a.id,
     p_reponse: reponse,
@@ -68,7 +96,7 @@ export async function repondreQuiz(
     // Le cache local n'est qu'un confort : la base fait foi.
   }
   noter('quiz_repondu', { anecdote_id: a.id, juste: ligne.juste });
-  return { juste: ligne.juste, scores };
+  return { juste: ligne.juste, scores, lecteurs: await chargerScoreLecteurs(a.id) };
 }
 
 export async function passerQuiz(a: Anecdote): Promise<void> {

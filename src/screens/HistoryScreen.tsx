@@ -13,6 +13,8 @@ import { supabase } from '../lib/supabase';
 import { Anecdote, HistoryEntry, Statistiques } from '../types';
 import { imagePubliee, tableImagesAbsente, type PhotoAnecdote } from '../lib/imageAnecdote';
 import { libelleJoker } from '../lib/serie';
+import BilanAnnee from '../components/BilanAnnee';
+import { chargerBilan, type BilanMontrable } from '../lib/monBilan';
 
 /** Forme renvoyée par la jointure : Supabase imbrique l'anecdote sous une clé. */
 interface HistoryRow {
@@ -64,6 +66,7 @@ export default function HistoryScreen() {
   const { params } = useRoute<RouteProp<ParamsListe, 'Liste'>>();
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [stats, setStats] = useState<Statistiques | null>(null);
+  const [bilan, setBilan] = useState<BilanMontrable | null>(null);
   const [filtre, setFiltre] = useState<Filtre>('tout');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -146,7 +149,11 @@ export default function HistoryScreen() {
       );
     }
 
-    const { data: mesures } = await supabase.rpc('mes_statistiques');
+    const [{ data: mesures }, annee] = await Promise.all([
+      supabase.rpc('mes_statistiques'),
+      chargerBilan(),
+    ]);
+    setBilan(annee);
     const mesuresLues = (mesures as Statistiques[] | null)?.[0] ?? null;
     setStats(mesuresLues);
 
@@ -234,6 +241,12 @@ export default function HistoryScreen() {
                   </Text>
                   . Plus rien ne t'attend.
                 </Text>
+              </View>
+            )}
+
+            {!!bilan && (
+              <View style={styles.bilan}>
+                <BilanAnnee bilan={bilan} />
               </View>
             )}
 
@@ -343,6 +356,7 @@ const styles = StyleSheet.create({
   cachetTexte: { fontSize: 13.5, color: '#333', marginTop: 5, textAlign: 'center' },
   cachetFort: { fontWeight: '700', color: '#1a1a1a' },
 
+  bilan: { marginTop: 14 },
   onglets: { flexDirection: 'row', gap: 8, marginTop: 16 },
   onglet: {
     paddingVertical: 6,

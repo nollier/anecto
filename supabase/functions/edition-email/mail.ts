@@ -73,6 +73,13 @@ function encoderSujet(sujet: string): string {
   return (debut.trim() === '' ? ' ' : debut) + mots.join(' ');
 }
 
+/** Corps en base64, par lignes de 76 caractères. */
+export function base64(texte: string): string {
+  let binaire = '';
+  for (const octet of new TextEncoder().encode(texte)) binaire += String.fromCharCode(octet);
+  return (btoa(binaire).match(/.{1,76}/g) ?? []).join('\r\n');
+}
+
 export async function ouvrirEnvoi(reglages: Reglages) {
   const client = new SMTPClient({
     connection: {
@@ -96,8 +103,12 @@ export async function ouvrirEnvoi(reglages: Reglages) {
         replyTo: reglages.expediteur,
         to: destinataire,
         subject: encoderSujet(sujet),
-        content: texte,
-        html,
+        // Encodé ici, comme annonce-vote : le quoted-printable de denomailer
+        // coupe la connexion SMTP sur un texte long et accentué.
+        mimeContent: [
+          { mimeType: 'text/plain; charset="utf-8"', content: base64(texte), transferEncoding: 'base64' },
+          { mimeType: 'text/html; charset="utf-8"', content: base64(html), transferEncoding: 'base64' },
+        ],
         headers: entetes,
       });
     },

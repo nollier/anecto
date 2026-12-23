@@ -20,3 +20,12 @@ test('nomme la ville sans rien dévoiler et reste court', () => {
 test('jour illisible : pas de plantage', () => {
   assert.ok(texteRappel('Lyon', 'u', 'n/a').title.includes('Lyon'));
 });
+
+test('série à sauver : le rappel parle du joker, et seulement ce jour-là', () => {
+  const { title, body } = texteRappel('Bordeaux', 'u', '2026-12-23', 12);
+  assert.match(body, /joker garde tes 12 jours/);
+  assert.ok(title.length <= 65 && body.length <= 60);
+  for (const rien of [undefined, null, 0]) {
+    assert.ok(!texteRappel('Bordeaux', 'u', '2026-12-23', rien).body.includes('joker'));
+  }
+});

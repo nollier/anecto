@@ -47,6 +47,7 @@ supabase/functions/city-search/     proxy Google Places (clé côté serveur)
 supabase/functions/generate-anecdote/  Wikipédia + Mérimée + DeepSeek → `draft`
 supabase/functions/send-daily-notifications/  envoi push, appelé par pg_cron
 supabase/functions/edition-email/    anecdote du jour par email, sur accord, sans notification (pg_cron)
+supabase/functions/annonce-nouveautes/  email des nouveautés, lancé à la main, une fois par campagne
 supabase/functions/delete-account/  suppression de compte (clé de service)
 supabase/functions/rapport-quotidien/  rapport du matin par email (pg_cron)
 supabase/migrations/                schéma
@@ -54,6 +55,8 @@ src/lib/parrainage.ts               code d'invitation et compteur du lecteur
 src/lib/provenance.ts               canal d'installation (référent Google Play)
 src/lib/avisMagasin.ts              demande de note sur le magasin
 src/components/PartageAnecdote.tsx  partage en texte ou en image (story)
+src/components/ChoixDemain.tsx      deux histoires au choix pour demain
+src/components/BilanAnnee.tsx       « Ton année sur … », du 20 décembre au 10 janvier
 telecharger/index.html              page d'atterrissage des liens partagés, mesurée par canal (?src=)
 villes/                             vitrine SEO générée par scripts/generer-vitrine.mjs
 ```
@@ -412,9 +415,13 @@ La fonction, en `security definer`, fait dans une seule transaction :
 
 - si l'utilisateur a déjà reçu une anecdote aujourd'hui **dans son fuseau**,
   elle renvoie la même — rouvrir l'app n'en consomme pas une de plus ;
-- sinon elle prend la moins servie parmi celles de sa ville qu'il n'a jamais
-  lues (`random()` départage les ex aequo), écrit l'historique et incrémente
-  `reuse_count` ;
+- sinon elle sert l'histoire choisie la veille (`choix_demain`), si elle est
+  toujours dans sa ville et toujours neuve ;
+- sinon elle prend, parmi celles de sa ville qu'il n'a jamais lues et hors
+  monument vu récemment, celle dont c'est l'anniversaire (`date_evenement`,
+  50 ans au moins), puis la moins servie (`random()` départage les ex aequo).
+  Un anniversaire dans les 30 jours est gardé pour son jour. Elle écrit
+  l'historique et incrémente `reuse_count` ;
 - si deux appareils appellent en même temps, l'index unique
   `(user_id, sent_on)` tranche et le perdant reçoit le choix du gagnant ;
 - plus rien à servir renvoie `null`.
@@ -440,7 +447,10 @@ source à vérifier, plus de retours. L'amorce nomme la ville et le titre du jou
 > Aujourd'hui, on découvre « Les chiens du guet ».
 
 Quatre ouvertures tournent selon le quantième, pour que la même phrase ne
-revienne pas tous les soirs. Un jeton `DeviceNotRegistered` est effacé du
+revienne pas tous les soirs. Certains jours ont mieux à dire (`amorce.ts`), un
+seul motif à la fois, dans cet ordre : la série que le joker garde jusqu'à
+minuit, l'histoire choisie la veille, l'anniversaire, la question du jour. Un
+jour de question, le titre n'est jamais donné : il pourrait trahir la réponse. Un jeton `DeviceNotRegistered` est effacé du
 profil, sinon il ferait échouer chaque envoi suivant. Chaque exécution écrit une
 ligne dans `notification_runs` :
 
@@ -458,6 +468,26 @@ select vault.create_secret('<ANECTO_ADMIN_SECRET>', 'anecto_admin_secret');
 select cron.schedule('anecto-notifications', '*/15 * * * *',
                      $job$select public.declencher_envoi_notifications()$job$);
 ```
+
+### Email des nouveautés : `annonce-nouveautes`
+
+Aucun cron. À lancer à la main, **après** la publication de l'app, avec le
+secret admin lu dans Vault. Une campagne n'écrit qu'une fois à chaque lecteur,
+et jamais à qui a refusé les annonces (`profiles.annonces_email`).
+
+```sql
+select net.http_post(
+  url := (select decrypted_secret from vault.decrypted_secrets where name = 'anecto_functions_url')
+         || '/annonce-nouveautes',
+  headers := jsonb_build_object('Content-Type', 'application/json', 'x-anecto-admin-secret',
+    (select decrypted_secret from vault.decrypted_secrets where name = 'anecto_admin_secret')),
+  body := '{"campagne":"noel-2026","dry_run":true}'::jsonb,
+  timeout_milliseconds := 150000);
+```
+
+`"dry_run":true` compte les destinataires. `"test":true` envoie un seul exemple
+à l'adresse expéditrice. Sans l'un ni l'autre, un lot de 100 emails part ; la
+réponse donne le nombre de `restants`.
 
 ### Suppression de compte — `delete-account`
 
