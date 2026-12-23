@@ -528,6 +528,19 @@ permissions, plugins, ajout d'une dépendance à code natif, changement de SDK.
 L'activation de R8 (ci-dessous) en fait partie : un `eas update` ne change
 pas le binaire déjà installé.
 
+#### Voir une nouveauté avant tout le monde
+
+Un écran retenu par `nouveautesOuvertes()` (`src/lib/ouverture.ts`) s'ouvre
+aussitôt pour un compte marqué `apercu` dans ses `app_metadata`. Seul le
+serveur peut écrire ce champ. L'app le lit au renouvellement du jeton : au plus
+une heure, ou tout de suite après une déconnexion et une reconnexion.
+
+```sql
+update auth.users
+   set raw_app_meta_data = raw_app_meta_data || '{"apercu": true}'::jsonb
+ where email = '<adresse du compte>';
+```
+
 ### R8 — obscurcissement des builds release Android
 
 Play Console mesure l'obscurcissement du code DEX et demande au moins 25 %.
