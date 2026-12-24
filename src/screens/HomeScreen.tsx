@@ -138,6 +138,8 @@ export default function HomeScreen() {
   const dernierDuJour = useRef<string | null>(null);
   const [choix, setChoix] = useState<Choix | null>(null);
   const [choixVille2, setChoixVille2] = useState<Choix | null>(null);
+  // L'histoire de la deuxième ville à laquelle ce choix fait suite.
+  const choixVille2Pour = useRef<string | null>(null);
   const [bilan, setBilan] = useState<BilanMontrable | null>(null);
   const scrollRef = useRef<ScrollView>(null);
   const [enSaisie, setEnSaisie] = useState(false);
@@ -287,6 +289,9 @@ export default function HomeScreen() {
     if (ville2?.lue) setVille2Lue(ville2.anecdote.id);
     // Deuxième ville retirée ou épuisée : son onglet n'existe plus.
     if (!ville2) setOnglet('principale');
+    // Prêt avant qu'on ouvre l'onglet, et sans retarder l'accueil : c'est
+    // l'autre onglet, rien ne bouge à l'écran.
+    else void preparerChoixVille2(ville2.anecdote.id);
     setChoix(demain);
     setBilan(bilanVu ? null : annee);
 
@@ -301,22 +306,28 @@ export default function HomeScreen() {
     return mesures;
   }
 
+  /** Ne dépend d'aucun autre appel : une lecture mal enregistrée ne cache pas le choix. */
+  async function preparerChoixVille2(idHistoire: string) {
+    if (choixVille2Pour.current !== idHistoire) {
+      choixVille2Pour.current = idHistoire;
+      setChoixVille2(null);
+    }
+    const demain = await chargerChoixDemain('ville2');
+    if (demain && choixVille2Pour.current === idHistoire) setChoixVille2(demain);
+  }
+
   // L'histoire de la deuxième ville est lue quand son onglet s'ouvre, pas
-  // avant. Son choix de demain se charge au même moment.
+  // avant. Son choix de demain est déjà là, sauf échec : on le redemande.
   const idVille2Ouverte = surVille2 ? anecdoteVille2.id : null;
   useEffect(() => {
     if (!idVille2Ouverte) return;
-    let actif = true;
+    if (!choixVille2) void preparerChoixVille2(idVille2Ouverte);
     (async () => {
       const { error } = await supabase.rpc('marquer_anecdote_lue', { p_anecdote_id: idVille2Ouverte });
       if (error) console.error(error);
       else setVille2Lue(idVille2Ouverte);
-      const [demain] = await Promise.all([chargerChoixDemain('ville2'), chargerStats()]);
-      if (actif) setChoixVille2(demain);
+      await chargerStats();
     })();
-    return () => {
-      actif = false;
-    };
   }, [idVille2Ouverte]);
 
   function montrerVille(ville: VilleDuChoix) {
