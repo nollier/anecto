@@ -272,7 +272,7 @@ export default function CommunauteScreen() {
       </TouchableOpacity>
 
       <View style={styles.livrees}>
-        <Text style={styles.livreesTitre}>Vous l'avez demandé</Text>
+        <Text style={styles.livreesTitre}>Vos votes et nos améliorations, déjà dans l'app</Text>
         {livrees.length === 0 ? (
           <Text style={styles.livreesTexte}>Les fonctionnalités gagnantes apparaîtront ici une fois livrées.</Text>
         ) : (
@@ -386,5 +386,5 @@ const styles = StyleSheet.create({
   livrees: { gap: 8, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#eee' },
   livreesTitre: { fontSize: 13, fontWeight: '700', color: '#6b6b6b' },
   livree: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  livreesTexte: { fontSize: 14, lineHeight: 20, color: '#555' },
+  livreesTexte: { flexShrink: 1, fontSize: 14, lineHeight: 20, color: '#555' },
 });
