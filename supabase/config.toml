@@ -102,3 +102,8 @@ verify_jwt = false
 # Page de revue des images, protégée par le secret admin.
 [functions.revue-images]
 verify_jwt = false
+
+# Réponses aux lecteurs. Relève et alerte avec le secret admin ; lecture et
+# envoi depuis la page repondre/ avec le jeton du message.
+[functions.messages-lecteurs]
+verify_jwt = false

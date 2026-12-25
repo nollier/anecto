@@ -50,6 +50,7 @@ supabase/functions/edition-email/    anecdote du jour par email, actif au dépar
 supabase/functions/annonce-nouveautes/  email des nouveautés, lancé à la main, une fois par campagne
 supabase/functions/delete-account/  suppression de compte (clé de service)
 supabase/functions/rapport-quotidien/  rapport du matin par email (pg_cron)
+supabase/functions/messages-lecteurs/  relève les messages des lecteurs, envoie les réponses validées
 supabase/migrations/                schéma
 src/lib/parrainage.ts               code d'invitation et compteur du lecteur
 src/lib/provenance.ts               canal d'installation (référent Google Play)
@@ -57,6 +58,7 @@ src/lib/avisMagasin.ts              demande de note sur le magasin
 src/components/PartageAnecdote.tsx  partage en texte ou en image (story)
 src/components/ChoixDemain.tsx      deux histoires au choix pour demain
 src/components/BilanAnnee.tsx       « Ton année sur … », du 20 décembre au 10 janvier
+repondre/index.html                 page où relire et envoyer une réponse à un lecteur
 telecharger/index.html              page d'atterrissage des liens partagés, mesurée par canal (?src=)
 villes/                             vitrine SEO générée par scripts/generer-vitrine.mjs
 ```
