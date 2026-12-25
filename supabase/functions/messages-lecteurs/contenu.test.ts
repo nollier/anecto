@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { emailBrouillons, emailReponse, type Message } from './contenu.ts';
+import { emailBrouillons, emailReponse, paragraphes, type Message } from './contenu.ts';
 
 const message: Message = {
   jeton: '11111111-1111-4111-8111-111111111111',
@@ -38,4 +38,16 @@ test('aucun tiret cadratin', () => {
   const a = emailBrouillons([message, message], 'p');
   const b = emailReponse(message, 'Merci.');
   assert.doesNotMatch([a.sujet, a.texte, a.html, b.sujet, b.texte, b.html].join(), /\u2014/);
+});
+
+test('les sauts de ligne survivent à Outlook et Hotmail', () => {
+  assert.equal(
+    paragraphes('Bonjour,\r\n\r\nUn <b>\nDeux\n\n\nFin', 'c:d'),
+    '<p style="c:d;margin:0 0 14px">Bonjour,</p>\n<p style="c:d;margin:0 0 14px">Un &lt;b&gt;<br>Deux</p>\n<p style="c:d;margin:0">Fin</p>'
+  );
+  const brouillon = 'Bonjour,\n\nMerci.\n\nL\'équipe Anecto';
+  for (const { html } of [emailBrouillons([{ ...message, brouillon }], 'p'), emailReponse(message, brouillon)]) {
+    assert.match(html, />Bonjour,<\/p>\n<p [^>]+>Merci\.<\/p>/);
+    assert.doesNotMatch(html, /pre-wrap/);
+  }
 });

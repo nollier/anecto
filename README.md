@@ -50,7 +50,7 @@ supabase/functions/edition-email/    anecdote du jour par email, actif au dépar
 supabase/functions/annonce-nouveautes/  email des nouveautés, lancé à la main, une fois par campagne
 supabase/functions/delete-account/  suppression de compte (clé de service)
 supabase/functions/rapport-quotidien/  rapport du matin par email (pg_cron)
-supabase/functions/messages-lecteurs/  relève les messages des lecteurs, envoie les réponses validées
+supabase/functions/messages-lecteurs/  relève les messages des lecteurs, les confie à une tâche Claude (brouillon), alerte, envoie les réponses validées
 supabase/migrations/                schéma
 src/lib/parrainage.ts               code d'invitation et compteur du lecteur
 src/lib/provenance.ts               canal d'installation (référent Google Play)

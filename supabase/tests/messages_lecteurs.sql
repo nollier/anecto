@@ -35,6 +35,9 @@ begin
   perform public.declencher_messages_lecteurs('prevenir');
   assert (select url || (body ->> 'action') || (body ->> 'destinataire') from net.envois)
     = 'http://f/messages-lecteursprevenir' || 'admin@exemple.fr';
+  perform public.declencher_alerte_retours();
+  assert (select url || (body ->> 'action') || (body ->> 'destinataire') from net.envois order by id desc limit 1)
+    = 'http://f/messages-lecteursalerteradmin@exemple.fr';
   begin
     perform public.declencher_messages_lecteurs('envoyer');
     raise exception 'action interdite acceptée';
@@ -46,6 +49,9 @@ begin
   assert not has_table_privilege('anon', 'public.messages_lecteurs', 'select');
   assert not has_function_privilege('authenticated', 'public.relever_messages_app()', 'execute');
   assert not has_function_privilege('anon', 'public.declencher_messages_lecteurs(text)', 'execute');
+
+  assert has_function_privilege('service_role', 'public.declencher_messages_lecteurs(text)', 'execute');
+  assert not has_function_privilege('authenticated', 'public.declencher_alerte_retours()', 'execute');
 
   delete from auth.users where email = 'lea@exemple.fr';
   assert (select count(*) from public.messages_lecteurs) = 0, 'le compte supprimé emporte ses messages';
