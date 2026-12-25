@@ -32,8 +32,12 @@ jobs:
       - name: Installer les dépendances
         run: npm ci
 
+      # Les scripts SQL tournent sous l'utilisateur postgres, qui doit pouvoir
+      # traverser le dossier personnel pour lire les fichiers du dépôt.
       - name: Démarrer PostgreSQL
-        run: sudo service postgresql start
+        run: |
+          chmod o+x "$HOME"
+          sudo service postgresql start
 
       - name: Tests
         run: node --experimental-strip-types --test 'supabase/functions/**/*.test.ts' 'src/**/*.test.ts' 'scripts/*.test.mjs'
