@@ -64,7 +64,7 @@ const TABLES = `
 export async function creerBase(avantMigrations = ''): Promise<PGlite> {
   const db = await PGlite.create();
   await db.exec(TABLES);
-  await db.exec(fonction('20261119150000_monument_pas_trop_tot.sql', 'monument_recent'));
+  await db.exec(fonction('20261119191756_monument_pas_trop_tot.sql', 'monument_recent'));
   await db.exec(fonction('20261116100000_rappel_du_soir_et_mesure.sql', 'heure_rappel_soir'));
   await db.exec(fonction('20261116100000_rappel_du_soir_et_mesure.sql', 'heure_rappel_matin'));
   await db.exec(migration('20261223093120_joker_de_serie.sql'));
