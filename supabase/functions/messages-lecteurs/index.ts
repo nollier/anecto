@@ -1,12 +1,16 @@
-// Répondre aux lecteurs : relever, prévenir, envoyer.
+// Répondre aux lecteurs : relever, faire rédiger, prévenir, envoyer.
 //
-// Deux fois par jour, une tâche Claude appelle `relever`, vérifie chaque
-// nouveau message, écrit un brouillon dans `messages_lecteurs`, puis appelle
-// `prevenir`. Nico reçoit alors le message, la vérification et le brouillon,
-// avec un bouton vers la page `repondre/` du site.
+// `alerter` part dès qu'un retour ou une idée arrive, et toutes les quinze
+// minutes pour la boîte mail. Elle confie chaque nouveau message à une tâche
+// Claude, qui le vérifie et rend un brouillon par `deposer`. Nico reçoit alors
+// le message, la vérification et le brouillon, avec un bouton vers la page
+// `repondre/` du site. Si la tâche ne part pas, ou ne rend rien à temps,
+// l'alerte part quand même avec une réponse type.
 //
 // Actions, toutes en POST :
-//   - `relever` et `prevenir` : secret admin, via declencher_messages_lecteurs ;
+//   - `alerter`, `relever`, `prevenir` : secret admin, via
+//     declencher_messages_lecteurs ;
+//   - `deposer` : clé à usage unique remise à la tâche ;
 //   - `lire` et `envoyer` : jeton du message, depuis la page.
 // Rien ne part sur un GET : les messageries ouvrent seules les liens d'un
 // email pour les vérifier.
@@ -17,6 +21,7 @@ import { emailBrouillons, emailReponse, type Message } from './contenu.ts';
 import { corsHeaders, fail, json } from './http.ts';
 import { ClientImap, nouveauxMessages } from './imap.ts';
 import { envoyer, lireReglages } from './mail.ts';
+import { lancerTache, lireDepot, SECOURS, texteTache, type Contexte } from './tache.ts';
 import { corpsLisible, motifAutomatique } from './tri.ts';
 
 const ADMIN_SECRET = Deno.env.get('ANECTO_ADMIN_SECRET');
@@ -32,6 +37,8 @@ const OCTETS_PAR_EMAIL = 300_000; // le texte précède les pièces jointes
 const DELAI_IMAP_MS = 60_000;
 const VALIDITE_LIEN_JOURS = 30;
 const REPONSE_MAX = 5000;
+const TACHES_PAR_PASSAGE = 5; // le reste part au passage suivant
+const ATTENTE_TACHE_MS = 30 * 60 * 1000;
 
 async function releverBoite(supabase: SupabaseClient) {
   // Même adresse que l'expéditeur de mail.ts : les réponses y reviennent.
@@ -154,6 +161,142 @@ async function prevenir(supabase: SupabaseClient, destinataire: unknown): Promis
   return json({ prevenus: data.length });
 }
 
+async function contexteRetour(supabase: SupabaseClient, id: string): Promise<Contexte> {
+  const { data, error } = await supabase
+    .from('feedback')
+    .select('type, appareil, anecdotes(city, title, body, source, source_url)')
+    .eq('id', id)
+    .maybeSingle();
+  // Sans contexte, la tâche peut encore répondre au message.
+  if (error) console.error('Contexte du retour', error);
+  if (!data) return {};
+  return { type: data.type, appareil: data.appareil, anecdote: data.anecdotes as unknown as Contexte['anecdote'] };
+}
+
+/** Réponse type, sauf si la tâche a déposé son brouillon entre-temps. */
+async function secourir(supabase: SupabaseClient, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const { error } = await supabase
+    .from('messages_lecteurs')
+    .update({ statut: 'pret', cle_depot: null, ...SECOURS })
+    .in('id', ids)
+    .eq('statut', 'nouveau');
+  if (error) throw new Error(error.message);
+}
+
+async function faireRediger(supabase: SupabaseClient): Promise<number> {
+  const { data, error } = await supabase
+    .from('messages_lecteurs')
+    .select('id, source, source_id, sujet, message, recu_at')
+    .eq('statut', 'nouveau')
+    .is('lance_at', null)
+    .order('recu_at')
+    .limit(TACHES_PAR_PASSAGE);
+  if (error) throw new Error(error.message);
+
+  const url = Deno.env.get('CLAUDE_TACHE_URL');
+  const jeton = Deno.env.get('CLAUDE_TACHE_JETON');
+  let lances = 0;
+  for (const m of data ?? []) {
+    // Réservé avant le lancement : le déclencheur et le cron se croisent.
+    const cle = crypto.randomUUID();
+    const { data: reserve, error: e } = await supabase
+      .from('messages_lecteurs')
+      .update({ lance_at: new Date().toISOString(), cle_depot: cle })
+      .eq('id', m.id)
+      .eq('statut', 'nouveau')
+      .is('lance_at', null)
+      .select('id');
+    if (e) throw new Error(e.message);
+    if (!reserve?.length) continue;
+    try {
+      if (!url || !jeton) throw new Error('CLAUDE_TACHE_URL ou CLAUDE_TACHE_JETON manquant.');
+      const contexte = m.source === 'retour' ? await contexteRetour(supabase, m.source_id) : {};
+      await lancerTache({ url, jeton }, texteTache(m as unknown as Message, cle, contexte));
+      lances++;
+    } catch (err) {
+      console.error(`Message ${m.id}`, err);
+      await secourir(supabase, [m.id]);
+    }
+  }
+  return lances;
+}
+
+async function alerter(supabase: SupabaseClient, destinataire: unknown): Promise<Response> {
+  // Une panne d'un côté ne bloque pas l'autre, ni l'alerte.
+  const erreurs: string[] = [];
+  const tenter = async <T>(quoi: string, faire: () => Promise<T>): Promise<T | undefined> => {
+    try {
+      return await faire();
+    } catch (err) {
+      console.error(quoi, err);
+      erreurs.push(`${quoi} : ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  await tenter('App', async () => {
+    const { error } = await supabase.rpc('relever_messages_app');
+    if (error) throw new Error(error.message);
+  });
+  // Avant la boîte, plus lente : un message de l'app n'attend pas.
+  const lancesApp = await tenter('Rédaction', () => faireRediger(supabase));
+  const boite = await tenter('Boîte', () => releverBoite(supabase));
+  const lancesBoite = await tenter('Rédaction', () => faireRediger(supabase));
+
+  await tenter('Secours', async () => {
+    const { data, error } = await supabase
+      .from('messages_lecteurs')
+      .select('id')
+      .eq('statut', 'nouveau')
+      .lt('lance_at', new Date(Date.now() - ATTENTE_TACHE_MS).toISOString());
+    if (error) throw new Error(error.message);
+    await secourir(supabase, (data ?? []).map((l) => l.id as string));
+  });
+
+  const alerte = await prevenir(supabase, destinataire);
+  return json(
+    { lances: (lancesApp ?? 0) + (lancesBoite ?? 0), boite, erreurs, alerte: await alerte.json() },
+    erreurs.length ? 502 : alerte.status
+  );
+}
+
+async function deposer(supabase: SupabaseClient, body: Record<string, unknown>): Promise<Response> {
+  const cle = typeof body.cle === 'string' ? body.cle : '';
+  if (!UUID.test(cle)) return fail('Clé invalide.', 403);
+  const { data: m, error } = await supabase
+    .from('messages_lecteurs')
+    .select('id, source')
+    .eq('cle_depot', cle)
+    .eq('statut', 'nouveau')
+    .maybeSingle();
+  if (error) return fail(error.message, 500);
+  if (!m) return fail('Clé inconnue ou déjà utilisée.', 403);
+
+  const depot = lireDepot(body, m.source as Message['source']);
+  if (!depot) return fail('Dépôt invalide : verification (1500 caractères) et brouillon (5000) sont requis.');
+  const { data: fait, error: erreurDepot } = await supabase
+    .from('messages_lecteurs')
+    .update({
+      statut: depot.lecteur ? 'pret' : 'ignore',
+      verification: depot.verification,
+      brouillon: depot.brouillon || null,
+      cle_depot: null,
+    })
+    .eq('id', m.id)
+    .eq('statut', 'nouveau')
+    .select('id');
+  if (erreurDepot) return fail(erreurDepot.message, 500);
+  if (!fait?.length) return fail('Clé déjà utilisée.', 403);
+
+  if (depot.lecteur) {
+    // L'adresse de Nico est dans Vault : c'est la base qui la fournit. En cas
+    // d'échec, le prochain passage prévient.
+    const { error: e } = await supabase.rpc('declencher_messages_lecteurs', { p_action: 'prevenir' });
+    if (e) console.error('Alerte après dépôt', e);
+  }
+  return json({ depose: true });
+}
+
 async function repondre(supabase: SupabaseClient, body: Record<string, unknown>): Promise<Response> {
   const jeton = typeof body.jeton === 'string' ? body.jeton : '';
   if (!UUID.test(jeton)) return fail('Lien invalide.', 403);
@@ -190,7 +333,7 @@ async function repondre(supabase: SupabaseClient, body: Record<string, unknown>)
   if (!reserve?.length) return fail('Une réponse est déjà en cours d\'envoi.', 409);
   const liberer = () => supabase.from('messages_lecteurs').update({ statut: 'notifie' }).eq('id', m.id);
 
-  // Un retour a aussi le lien immédiat de feedback-envoyer : même verrou.
+  // Les anciennes alertes ont un lien vers feedback-envoyer : même verrou.
   if (m.source === 'retour') {
     const { data: libre, error: e } = await supabase
       .from('feedback')
@@ -244,9 +387,12 @@ Deno.serve(async (req) => {
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
   if (body.action === 'lire' || body.action === 'envoyer') return await repondre(supabase, body);
 
+  if (body.action === 'deposer') return await deposer(supabase, body);
+
   if (!ADMIN_SECRET || req.headers.get('x-anecto-admin-secret') !== ADMIN_SECRET) {
     return fail('Non autorisé.', 401);
   }
+  if (body.action === 'alerter') return await alerter(supabase, body.destinataire);
   if (body.action === 'relever') return await relever(supabase);
   if (body.action === 'prevenir') return await prevenir(supabase, body.destinataire);
   return fail('Action inconnue.');

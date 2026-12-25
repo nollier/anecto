@@ -25,3 +25,6 @@ create function net.http_post(url text, headers jsonb, body jsonb, timeout_milli
 returns bigint language sql as $$
   insert into net.envois (url, body) values (url, body) returning id;
 $$;
+-- Créée par 20260817124500_alerte_retours.sql, avec ces droits.
+create function public.declencher_alerte_retours() returns bigint language sql as 'select 0::bigint';
+revoke execute on function public.declencher_alerte_retours() from public, anon, authenticated;
