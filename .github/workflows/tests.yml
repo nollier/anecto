@@ -1,0 +1,47 @@
+# Lance tous les tests et la vérification des types sur chaque PR.
+#
+# La commande de test est écrite ici en entier : « npm test » oublie src/, et
+# modifier les scripts de package.json changerait l'empreinte Expo.
+# Le réassort et le push admin s'exercent sur une base PostgreSQL jetable, celle
+# qui est installée sur la machine ; rien ne touche à la production.
+
+name: Tests
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Démarrer PostgreSQL
+        run: sudo service postgresql start
+
+      - name: Tests
+        run: node --experimental-strip-types --test 'supabase/functions/**/*.test.ts' 'src/**/*.test.ts' 'scripts/*.test.mjs'
+
+      - name: Scénarios SQL du push admin
+        if: ${{ !cancelled() }}
+        run: bash supabase/tests/run-push-admin.sh
+
+      - name: Types
+        if: ${{ !cancelled() }}
+        run: npx tsc --noEmit
