@@ -11,6 +11,7 @@
 // en panne est invisible jusqu'au premier désabonnement.
 
 import { createClient } from 'npm:@supabase/supabase-js@^2';
+import { amorce } from './amorce.ts';
 import { corsHeaders, fail, json } from './http.ts';
 import { texteRappel } from './rappel.ts';
 
@@ -26,44 +27,23 @@ const DELAI_ACCUSE_MS = 15 * 60 * 1000;
 const EXPO_BATCH_SIZE = 100; // limite de l'API Expo
 const FENETRE_MINUTES = 15; // doit correspondre au pas du cron
 
-// Quatre ouvertures en rotation : la même phrase tous les soirs finirait par
-// ne plus être lue. L'index vient du quantième, donc tout le monde reçoit la
-// même formulation le même jour.
-const OUVERTURES = [
-  (ville: string) => `C'est l'heure de ton anecdote sur ${ville}`,
-  (ville: string) => `Ton anecdote du jour sur ${ville}`,
-  (ville: string) => `${ville} comme tu ne la connais pas`,
-  (ville: string) => `Une histoire de ${ville} t'attend`,
-];
-
-function amorce(ville: string, titre: string, quiz: boolean): { title: string; body: string } {
-  // Jour de quiz : on annonce la question, pas le titre, qui pourrait
-  // trahir la réponse.
-  if (quiz) {
-    return {
-      title: `Vrai ou faux : une question sur ${ville} t'attend`,
-      body: "Réponds, puis découvre l'histoire du jour.",
-    };
-  }
-  const jour = Math.floor(Date.now() / 86_400_000);
-  return {
-    title: OUVERTURES[jour % OUVERTURES.length](ville),
-    body: `Aujourd'hui, on découvre « ${titre} ».`,
-  };
-}
-
 interface Rappel {
   user_id: string;
   expo_push_token: string;
   jour: string;
   anecdote_id: string;
   ville: string;
+  /** Absent tant que la migration du joker dans les notifications manque. */
+  serie_a_sauver?: number | null;
 }
 
 interface Cible {
   user_id: string;
   expo_push_token: string;
   jour: string;
+  serie_a_sauver?: number | null;
+  /** L'histoire choisie la veille par le lecteur. */
+  choisie?: string | null;
 }
 
 interface Message {
@@ -246,11 +226,17 @@ Deno.serve(async (req) => {
     }
     if (!reserve || reserve.length === 0) continue; // déjà notifié
 
-    const { title, body } = amorce(
-      data.city,
-      data.title,
-      !!data.quiz_affirmation && typeof data.quiz_reponse === 'boolean'
-    );
+    const { title, body } = amorce({
+      ville: data.city,
+      titre: data.title,
+      quiz: !!data.quiz_affirmation && typeof data.quiz_reponse === 'boolean',
+      jour: cible.jour,
+      dateEvenement: data.date_evenement,
+      // Le choix peut ne plus valoir (ville changée) : on compare à ce qui
+      // est réellement servi.
+      choisie: !!cible.choisie && cible.choisie === data.id,
+      serieASauver: cible.serie_a_sauver,
+    });
 
     messages.push({
       to: cible.expo_push_token,
@@ -304,7 +290,7 @@ Deno.serve(async (req) => {
     }
     if (!reserve || reserve.length === 0) continue; // déjà rappelé
 
-    const { title, body } = texteRappel(r.ville, r.user_id, r.jour);
+    const { title, body } = texteRappel(r.ville, r.user_id, r.jour, r.serie_a_sauver);
     messages.push({
       to: r.expo_push_token,
       title,

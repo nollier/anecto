@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, useWindowD
 import { Anecdote, ScoresQuiz } from '../types';
 import { t } from '../lib/textes';
 import { texteResultat } from '../lib/quiz';
+import { phraseScore, type ScoreLecteurs } from '../lib/scoreLecteurs';
 import { partagerMessage } from '../lib/partage';
 import { monCodeParrainage } from '../lib/parrainage';
 import {
@@ -94,11 +95,14 @@ export function ResultatQuiz({
   anecdote,
   juste,
   scores,
+  lecteurs,
 }: {
   anecdote: Anecdote;
   juste: boolean;
   scores: ScoresQuiz | null;
+  lecteurs: ScoreLecteurs | null;
 }) {
+  const autres = phraseScore(lecteurs, juste);
   return (
     <View style={[styles.resultat, juste ? styles.resultatJuste : styles.resultatRate]}>
       <Text style={styles.resultatTitre} allowFontScaling={AUTORISER_POLICE_SYSTEME}>
@@ -110,6 +114,11 @@ export function ResultatQuiz({
       <Text style={styles.resultatTexte} allowFontScaling={AUTORISER_POLICE_SYSTEME}>
         {t('quiz.laReponse', { reponse: anecdote.quiz_reponse ? 'vrai' : 'faux' })}
       </Text>
+      {!!autres && (
+        <Text style={styles.resultatAutres} allowFontScaling={AUTORISER_POLICE_SYSTEME}>
+          {autres}
+        </Text>
+      )}
       {!!scores && scores.serie >= 2 && (
         <Text style={styles.resultatScore} allowFontScaling={AUTORISER_POLICE_SYSTEME}>
           🔥 {t('quiz.serie', { serie: scores.serie })}
@@ -174,6 +183,7 @@ const styles = StyleSheet.create({
   resultatTitre: { ...TEXTES_QUIZ.resultatTitre, fontWeight: '800', color: '#1a1a1a' },
   resultatAffirmation: { ...TEXTES_QUIZ.resultatAffirmation, color: '#333', fontStyle: 'italic', marginTop: 8 },
   resultatTexte: { ...TEXTES_QUIZ.resultatTexte, color: '#333', marginTop: 8 },
+  resultatAutres: { ...TEXTES_QUIZ.resultatTexte, fontWeight: '700', color: '#1a1a1a', marginTop: 8 },
   resultatScore: { ...TEXTES_QUIZ.resultatScore, fontWeight: '700', color: '#b3402f', marginTop: 10 },
   partage: { marginTop: 28, padding: 18, borderRadius: 14, backgroundColor: '#faf6f2', alignItems: 'stretch' },
   partageTitre: { ...TEXTES_QUIZ.partageTitre, fontWeight: '700', color: '#1a1a1a', textAlign: 'center' },

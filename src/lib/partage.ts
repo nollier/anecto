@@ -97,14 +97,14 @@ export async function partagerAnecdote(anecdote: Anecdote): Promise<void> {
 }
 
 /**
- * Partage l'image d'une anecdote, déjà capturée dans un fichier local.
+ * Partage une image (anecdote ou bilan) déjà capturée dans un fichier local.
  *
  * `Share` de React Native ne sait pas envoyer un fichier sur Android, d'où
  * `expo-sharing` : c'est lui qui fait apparaître Instagram, WhatsApp ou les
  * stories dans le sélecteur. Le lien ne voyage pas avec l'image — aucune
  * destination ne garde les deux — c'est l'image elle-même qui nomme l'app.
  */
-export async function partagerImage(uri: string): Promise<void> {
+export async function partagerImage(uri: string, titre = 'Partager cette anecdote'): Promise<void> {
   try {
     if (!(await Sharing.isAvailableAsync())) {
       Alert.alert('Partage impossible', "Cet appareil ne permet pas de partager une image.");
@@ -113,7 +113,7 @@ export async function partagerImage(uri: string): Promise<void> {
     await Sharing.shareAsync(uri, {
       mimeType: 'image/png',
       UTI: 'public.png',
-      dialogTitle: 'Partager cette anecdote',
+      dialogTitle: titre,
     });
   } catch (erreur) {
     console.error(erreur);
@@ -164,6 +164,12 @@ export function texteCourt(anecdote: Anecdote, code: string | null, source = 'ad
   return lignes.join('\n');
 }
 
+const EVENEMENT_PARTAGE = {
+  adore: 'partage_lance',
+  quiz: 'quiz_partage',
+  bilan: 'bilan_partage',
+} as const;
+
 /**
  * Ouvre le partage natif sur un message déjà rédigé, et le mesure.
  *
@@ -174,14 +180,14 @@ export function texteCourt(anecdote: Anecdote, code: string | null, source = 'ad
  */
 export async function partagerMessage(
   message: string,
-  origine: 'adore' | 'quiz',
+  origine: 'adore' | 'quiz' | 'bilan',
   details: Record<string, unknown> = {}
 ): Promise<boolean> {
-  noter(origine === 'quiz' ? 'quiz_partage' : 'partage_lance', { origine, ...details });
+  noter(EVENEMENT_PARTAGE[origine], { origine, ...details });
   try {
     const resultat = await Share.share(
       { message, title: 'Anecto' },
-      { subject: 'Une histoire vraie sur ta ville', dialogTitle: t('partageAdore.dialogue') }
+      { subject: 'Une histoire vraie sur ta ville', dialogTitle: t(origine === 'bilan' ? 'bilan.dialogue' : 'partageAdore.dialogue') }
     );
     if (resultat.action !== Share.sharedAction) return false;
     if (Platform.OS === 'ios') {

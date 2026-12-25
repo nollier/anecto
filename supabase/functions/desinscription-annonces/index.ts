@@ -1,4 +1,4 @@
-// Lien « Ne plus recevoir les annonces de vote » des emails.
+// Lien « Ne plus recevoir les annonces » des emails : votes et nouveautés.
 //
 // GET ?u=<user_id>&t=<jeton>. Le jeton est un HMAC du compte (voir
 // annonce-vote/contenu.ts) : sans le secret, impossible de désinscrire un
@@ -56,6 +56,6 @@ Deno.serve(async (req) => {
 
   return page(
     "C'est noté",
-    "Tu ne recevras plus d'email à l'ouverture des votes. Le vote reste accessible dans l'onglet Communauté de l'app."
+    "Tu ne recevras plus d'email d'annonce : ni votes, ni nouveautés. Le vote reste accessible dans l'onglet Communauté de l'app."
   );
 });
