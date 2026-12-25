@@ -1,8 +1,15 @@
 -- Stubs minimaux de Supabase pour exercer la file des messages hors plateforme.
-do $$ begin
-  if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon; end if;
-  if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated; end if;
-  if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role; end if;
+-- Les rôles sont communs à toutes les bases : un autre test peut les créer au
+-- même instant.
+do $$
+declare v_role text;
+begin
+  foreach v_role in array array['anon', 'authenticated', 'service_role'] loop
+    begin
+      execute format('create role %I', v_role);
+    exception when duplicate_object or unique_violation then null;
+    end;
+  end loop;
 end $$;
 create schema auth; create schema vault; create schema extensions; create schema net;
 create table auth.users (id uuid primary key, email text);
