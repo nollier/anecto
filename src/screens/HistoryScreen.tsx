@@ -12,6 +12,10 @@ import { useFocusEffect, useNavigation, useRoute, RouteProp } from '@react-navig
 import { supabase } from '../lib/supabase';
 import { Anecdote, HistoryEntry, Statistiques } from '../types';
 import { imagePubliee, tableImagesAbsente, type PhotoAnecdote } from '../lib/imageAnecdote';
+import { libelleJoker } from '../lib/serie';
+import { nouveautesOuvertes } from '../lib/ouverture';
+import BilanAnnee from '../components/BilanAnnee';
+import { chargerBilan, type BilanMontrable } from '../lib/monBilan';
 
 /** Forme renvoyée par la jointure : Supabase imbrique l'anecdote sous une clé. */
 interface HistoryRow {
@@ -63,6 +67,7 @@ export default function HistoryScreen() {
   const { params } = useRoute<RouteProp<ParamsListe, 'Liste'>>();
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [stats, setStats] = useState<Statistiques | null>(null);
+  const [bilan, setBilan] = useState<BilanMontrable | null>(null);
   const [filtre, setFiltre] = useState<Filtre>('tout');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -145,7 +150,11 @@ export default function HistoryScreen() {
       );
     }
 
-    const { data: mesures } = await supabase.rpc('mes_statistiques');
+    const [{ data: mesures }, annee] = await Promise.all([
+      supabase.rpc('mes_statistiques'),
+      chargerBilan(),
+    ]);
+    setBilan(annee);
     const mesuresLues = (mesures as Statistiques[] | null)?.[0] ?? null;
     setStats(mesuresLues);
 
@@ -203,6 +212,7 @@ export default function HistoryScreen() {
             <Text style={[styles.carnetTitre, stats.serie === 0 && styles.carnetTitreCasse]}>
               {libelleSerie(stats)}
             </Text>
+            {nouveautesOuvertes() && !!libelleJoker(stats) && <Text style={styles.carnetJoker}>{libelleJoker(stats)}</Text>}
             <Text style={styles.carnetDetail}>
               {stats.total_lues} lues ·{' '}
               <Text style={retard > 0 ? styles.carnetRetard : undefined}>
@@ -232,6 +242,12 @@ export default function HistoryScreen() {
                   </Text>
                   . Plus rien ne t'attend.
                 </Text>
+              </View>
+            )}
+
+            {!!bilan && (
+              <View style={styles.bilan}>
+                <BilanAnnee bilan={bilan} />
               </View>
             )}
 
@@ -322,6 +338,7 @@ const styles = StyleSheet.create({
   // Une série cassée perd la couleur, pas la place : c'est un constat, pas
   // une alerte, et la phrase donne déjà l'action à faire.
   carnetTitreCasse: { color: '#888' },
+  carnetJoker: { fontSize: 13, color: '#666', marginTop: 4 },
   carnetDetail: { fontSize: 13, color: '#888', marginTop: 4 },
   carnetRetard: { color: '#b3402f', fontWeight: '600' },
   carnetAJour: { fontSize: 13, color: '#888', marginTop: 6 },
@@ -340,6 +357,7 @@ const styles = StyleSheet.create({
   cachetTexte: { fontSize: 13.5, color: '#333', marginTop: 5, textAlign: 'center' },
   cachetFort: { fontWeight: '700', color: '#1a1a1a' },
 
+  bilan: { marginTop: 14 },
   onglets: { flexDirection: 'row', gap: 8, marginTop: 16 },
   onglet: {
     paddingVertical: 6,

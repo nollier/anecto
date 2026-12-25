@@ -47,13 +47,17 @@ verify_jwt = false
 [functions.prevenir-voisines]
 verify_jwt = false
 
+# Email des nouveautés : appel manuel, secret admin.
+[functions.annonce-nouveautes]
+verify_jwt = false
+
 # Annonce des votes (push + email), appelée par pg_cron avec le secret admin.
 [functions.annonce-vote]
 verify_jwt = false
 
 # Propose une image Commons pour une anecdote. Pas de cron : appel manuel,
-# secret admin. Ne pas déployer avant les migrations 20261130170000 et
-# 20261130193000. La fonction ne passe jamais une image à `publiee`.
+# secret admin. Ne pas déployer avant les migrations 20261130162622 et
+# 20261130165122. La fonction ne passe jamais une image à `publiee`.
 [functions.image-anecdote]
 verify_jwt = false
 
@@ -68,6 +72,10 @@ verify_jwt = false
 [functions.desinscription]
 verify_jwt = false
 
+# L'anecdote du jour par email, appelée par pg_cron avec le secret admin.
+[functions.edition-email]
+verify_jwt = false
+
 # Rappel push du vote n°1. Pas de cron ici : le SQL prévu (mercredi
 # 2 décembre 2026, 9 h, heure de Paris) est dans
 # supabase/manuel/rappel-vote.cron.sql et ne part pas avec les migrations.
@@ -76,4 +84,21 @@ verify_jwt = false
 
 # Email du résultat d'un vote. Pas de cron : déclenchée à la main via pg_net.
 [functions.resultat-vote]
+verify_jwt = false
+
+# Appelée par pg_cron avec le secret admin (en-tête x-anecto-admin-secret).
+[functions.arbitrage-relecture]
+verify_jwt = false
+
+# Relance « Ton anecdote t'attend » (push + email), appelée par pg_cron avec
+# le secret admin.
+[functions.relance-inactif]
+verify_jwt = false
+
+# Export en lecture seule pour l'agent Muse. Jeton MUSE_EXPORT_TOKEN.
+[functions.export-images-muse]
+verify_jwt = false
+
+# Page de revue des images, protégée par le secret admin.
+[functions.revue-images]
 verify_jwt = false

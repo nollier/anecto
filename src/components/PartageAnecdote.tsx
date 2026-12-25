@@ -15,8 +15,8 @@ import { monCodeParrainage } from '../lib/parrainage';
 import { Anecdote } from '../types';
 
 /** Format d'une story : 9:16, capturé en 1080 × 1920. */
-const LARGEUR = 360;
-const HAUTEUR = 640;
+export const LARGEUR = 360;
+export const HAUTEUR = 640;
 
 /** Une image se lit en quelques secondes : l'accroche, puis le début du récit. */
 const EXTRAIT_MAX = 420;
@@ -205,7 +205,7 @@ export default function PartageAnecdote({ anecdote }: { anecdote: Anecdote }) {
  * ou non, elle sort toujours en 1080 × 1920. Le cadre extérieur prend la
  * taille réduite pour que la mise en page autour reste juste.
  */
-function Reduite({ echelle, children }: { echelle: number; children: React.ReactNode }) {
+export function Reduite({ echelle, children }: { echelle: number; children: React.ReactNode }) {
   return (
     <View style={{ width: LARGEUR * echelle, height: HAUTEUR * echelle }}>
       <View

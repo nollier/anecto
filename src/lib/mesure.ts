@@ -5,6 +5,7 @@ export type TypeEvenement =
   | 'demande_notif_affichee'
   | 'demande_notif_acceptee'
   | 'demande_notif_refusee'
+  | 'demande_notif_email'
   | 'permission_notif_retiree'
   | 'connu_par_repondu'
   | 'connu_par_passe'
@@ -14,7 +15,9 @@ export type TypeEvenement =
   | 'quiz_affiche'
   | 'quiz_repondu'
   | 'quiz_passe'
-  | 'quiz_partage';
+  | 'quiz_partage'
+  | 'bilan_ouvert'
+  | 'bilan_partage';
 
 /**
  * Note un événement de mesure dans `evenements`.

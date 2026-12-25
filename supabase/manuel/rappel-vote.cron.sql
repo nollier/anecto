@@ -4,7 +4,7 @@
 -- déploiement du journal. Il programme le rappel push du vote n°1.
 --
 -- À lancer à la main dans le SQL editor, une fois que :
---   1. la migration 20261130210000_journal_relances est appliquée ;
+--   1. la migration 20261130164507_journal_relances est appliquée ;
 --   2. la fonction Edge `rappel-vote` est déployée ;
 --   3. un appel avec {"dry_run":true} a renvoyé un nombre cohérent.
 --

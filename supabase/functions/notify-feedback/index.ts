@@ -25,6 +25,7 @@ import { createClient } from 'npm:@supabase/supabase-js@^2';
 import { envoyer, lireReglages } from './mail.ts';
 import { corsHeaders, fail, json } from './http.ts';
 import { genererBrouillon } from './deepseek.ts';
+import { signalerIdees } from './idees.ts';
 
 const ADMIN_SECRET = Deno.env.get('ANECTO_ADMIN_SECRET');
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
@@ -58,6 +59,21 @@ interface Retour {
   anecdote_ville: string | null;
   reponse_brouillon: string | null;
   reponse_token: string;
+  appareil: Record<string, unknown> | null;
+}
+
+/** « samsung SM-A515F · Android 13 · police ×1.3 · A-/A+ 2 · 412×915 · v1.4.0 (52) » */
+function ligneAppareil(a: Record<string, unknown> | null): string {
+  if (!a) return 'Appareil inconnu (ancienne version de l\'app)';
+  const morceaux = [
+    [a.marque, a.modele].filter(Boolean).join(' '),
+    [a.os, a.version_os].filter(Boolean).join(' '),
+    typeof a.echelle_police === 'number' ? `police ×${a.echelle_police}` : '',
+    a.palier_lecture != null ? `A-/A+ ${a.palier_lecture}` : '',
+    a.largeur && a.hauteur ? `${a.largeur}×${a.hauteur}` : '',
+    a.version_app ? `v${a.version_app}${a.build ? ` (${a.build})` : ''}` : '',
+  ];
+  return morceaux.filter(Boolean).join(' · ') || 'Appareil inconnu';
 }
 
 function lienReponse(retour: Retour): string {
@@ -125,6 +141,7 @@ function corps(retours: Retour[]): { texte: string; html: string } {
         `${quoi} — ${contexte}`,
         `De : ${r.auteur ?? 'auteur inconnu'}`,
         `Le : ${new Date(r.created_at).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })}`,
+        `Appareil : ${ligneAppareil(r.appareil)}`,
         '',
         r.comment ?? '(sans commentaire)',
         ...(r.reponse_brouillon
@@ -138,6 +155,7 @@ function corps(retours: Retour[]): { texte: string; html: string } {
   <div style="font-size:12px;color:#999;margin-top:10px">${echapper(r.auteur ?? 'auteur inconnu')} · ${echapper(
         new Date(r.created_at).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })
       )}</div>
+  <div style="font-size:12px;color:#999;margin-top:2px">${echapper(ligneAppareil(r.appareil))}</div>
   ${
     r.reponse_brouillon
       ? `<div style="margin-top:14px;padding:12px 14px;background:#faf6f2;border-left:3px solid #b3402f">
@@ -181,18 +199,30 @@ Deno.serve(async (req) => {
 
   const supabase = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
 
+  // Les idées partent dans un email à part, indépendamment des retours : une
+  // panne d'un côté ne bloque pas l'autre.
+  let idees = 0;
+  let erreurIdees: string | undefined;
+  try {
+    idees = await signalerIdees(supabase, reglages);
+  } catch (err) {
+    console.error('Idées', err);
+    erreurIdees = String(err);
+  }
+  const extra = { idees, ...(erreurIdees ? { erreur_idees: erreurIdees } : {}) };
+
   const { data, error } = await supabase.rpc('retours_a_signaler', {
     p_limit: MAX_PAR_ENVOI,
   });
 
   if (error) {
     console.error('Lecture des retours', error);
-    return json({ error: error.message }, 500);
+    return json({ error: error.message, ...extra }, 500);
   }
 
   const retours = (data ?? []) as Retour[];
   if (retours.length === 0) {
-    return json({ envoyes: 0 });
+    return json({ envoyes: 0, ...extra });
   }
 
   await completerBrouillons(supabase, retours);
@@ -209,7 +239,7 @@ Deno.serve(async (req) => {
   } catch (err) {
     // On ne marque rien : les retours repartiront au prochain passage du cron.
     console.error('Envoi SMTP', err);
-    return json({ envoyes: 0, error: `Envoi impossible : ${err}` }, 502);
+    return json({ envoyes: 0, error: `Envoi impossible : ${err}`, ...extra }, 502);
   }
 
   const { error: erreurMarquage } = await supabase
@@ -224,8 +254,8 @@ Deno.serve(async (req) => {
     // L'email est parti : le signaler franchement plutôt que de le taire, sinon
     // le prochain passage renverra les mêmes retours sans qu'on comprenne.
     console.error('Marquage échoué', erreurMarquage);
-    return json({ envoyes: retours.length, error: `Marquage échoué : ${erreurMarquage.message}` }, 500);
+    return json({ envoyes: retours.length, error: `Marquage échoué : ${erreurMarquage.message}`, ...extra }, 500);
   }
 
-  return json({ envoyes: retours.length });
+  return json({ envoyes: retours.length, ...extra });
 });

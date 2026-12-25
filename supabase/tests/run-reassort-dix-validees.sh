@@ -17,6 +17,6 @@ trap cleanup EXIT
 psql_as -d postgres -c "drop database if exists ${db};" >/dev/null
 psql_as -d postgres -c "create database ${db};" >/dev/null
 psql_as -d "$db" -f "$root/supabase/tests/reassort_fixtures.sql" >/dev/null
-psql_as -d "$db" -f "$root/supabase/migrations/20261130180000_reassort_dix_validees.sql" >/dev/null
+psql_as -d "$db" -f "$root/supabase/migrations/20261130164221_reassort_dix_validees.sql" >/dev/null
 psql_as -d "$db" -f "$root/supabase/tests/reassort_dix_validees.sql"
 echo "réassort : scénarios SQL ok"

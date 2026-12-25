@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
-const MIGRATION = path.resolve(ICI, '../../migrations/20261130210000_journal_relances.sql');
+const MIGRATION = path.resolve(ICI, '../../migrations/20261130164507_journal_relances.sql');
 
 const STUB = `
   create role anon nologin;

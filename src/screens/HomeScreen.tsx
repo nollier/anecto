@@ -8,7 +8,6 @@ import {
   TouchableOpacity,
   Linking,
   RefreshControl,
-  Platform,
   NativeSyntheticEvent,
   NativeScrollEvent,
   LayoutChangeEvent,
@@ -36,7 +35,17 @@ import {
 import ReglageTaille, { useTailleLecture } from '../components/ReglageTaille';
 import { alerteReseau, notifierErreurSession, planifierAvisMagasin, signalerSerie } from '../lib/avisMagasin';
 import ImageAnecdote from '../components/ImageAnecdote';
+import { usePlaceClavier } from '../components/usePlaceClavier';
 import { chargerAnecdoteVille2 } from '../lib/ville2';
+import { ongletsDuJour } from '../lib/ongletsVilles';
+import OngletsVilles, { SuiteVille2 } from '../components/OngletsVilles';
+import { libelleJoker } from '../lib/serie';
+import { libelleAnniversaire } from '../lib/anniversaire';
+import { nouveautesOuvertes } from '../lib/ouverture';
+import ChoixDemain from '../components/ChoixDemain';
+import { chargerChoixDemain, type ChoixDemain as Choix, type VilleDuChoix } from '../lib/choixDemain';
+import BilanAnnee from '../components/BilanAnnee';
+import { bilanDejaVu, chargerBilan, type BilanMontrable } from '../lib/monBilan';
 
 /** Les trois voisines les plus proches, en toutes lettres : « Ciboure, Urrugne et Guéthary ». */
 function nommerVoisines(v: Voisinage): string {
@@ -120,8 +129,21 @@ export default function HomeScreen() {
   const [profilConfigure, setProfilConfigure] = useState(true);
   const [stats, setStats] = useState<Statistiques | null>(null);
   const [voisinage, setVoisinage] = useState<Voisinage | null>(null);
+  const [villePrincipale, setVillePrincipale] = useState('');
   const [anecdoteVille2, setAnecdoteVille2] = useState<Anecdote | null>(null);
+  // L'histoire de la deuxième ville connue comme lue. Son identifiant plutôt
+  // qu'un oui ou non : un chargement lancé avant la lecture ne l'annule pas.
+  const [ville2Lue, setVille2Lue] = useState<string | null>(null);
+  const [onglet, setOnglet] = useState<VilleDuChoix>('principale');
+  const dernierDuJour = useRef<string | null>(null);
+  const [choix, setChoix] = useState<Choix | null>(null);
+  const [choixVille2, setChoixVille2] = useState<Choix | null>(null);
+  // L'histoire de la deuxième ville à laquelle ce choix fait suite.
+  const choixVille2Pour = useRef<string | null>(null);
+  const [bilan, setBilan] = useState<BilanMontrable | null>(null);
   const scrollRef = useRef<ScrollView>(null);
+  const [enSaisie, setEnSaisie] = useState(false);
+  const placeClavier = usePlaceClavier(enSaisie);
   const [userId, setUserId] = useState<string | null>(null);
   const [demandeNotif, setDemandeNotif] = useState(false);
   const [quiz, setQuiz] = useState<EtatQuiz>({ phase: 'aucun' });
@@ -134,8 +156,14 @@ export default function HomeScreen() {
   const hauteurVisible = useRef<number | null>(null);
   const minuterieLecture = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Tout l'écran suit la ville affichée. Le quiz et la demande de notification
+  // ne concernent que la ville principale.
+  const surVille2 = onglet === 'ville2' && !!anecdoteVille2;
+  const affichee = surVille2 ? anecdoteVille2 : anecdote;
+  const quizAffiche: EtatQuiz = surVille2 ? { phase: 'aucun' } : quiz;
+
   async function lectureComplete() {
-    if (!anecdote || !userId || quiz.phase === 'question' || luEnEntier.current === anecdote.id) return;
+    if (surVille2 || !anecdote || !userId || quiz.phase === 'question' || luEnEntier.current === anecdote.id) return;
     luEnEntier.current = anecdote.id;
     // Jamais par-dessus « Comment as-tu connu Anecto ? ».
     await attendreQuestionConnuPar();
@@ -155,7 +183,7 @@ export default function HomeScreen() {
    */
   function verifierSourceVisible() {
     if (minuterieLecture.current || !anecdote || luEnEntier.current === anecdote.id) return;
-    if (quiz.phase === 'question') return;
+    if (surVille2 || quiz.phase === 'question') return;
     if (finDuTexte.current === null || hauteurVisible.current === null) return;
     if (finDuTexte.current > hauteurVisible.current) return;
     minuterieLecture.current = setTimeout(() => {
@@ -165,7 +193,7 @@ export default function HomeScreen() {
   }
 
   // Changer d'anecdote, passer au quiz ou quitter l'onglet arrête l'attente.
-  useEffect(() => annulerMinuterieLecture, [anecdote?.id, quiz.phase]);
+  useEffect(() => annulerMinuterieLecture, [affichee?.id, quiz.phase]);
   useFocusEffect(useCallback(() => annulerMinuterieLecture, []));
 
   function surDefilement(e: NativeSyntheticEvent<NativeScrollEvent>) {
@@ -199,6 +227,7 @@ export default function HomeScreen() {
       .maybeSingle();
 
     setProfilConfigure(!!profil?.city);
+    setVillePrincipale(profil?.city ?? '');
 
     // Toute la logique vit dans une fonction Postgres : rotation, exclusion de
     // ce que l'utilisateur a déjà lu, incrément du compteur et écriture de
@@ -221,6 +250,9 @@ export default function HomeScreen() {
     }
     setQuiz(etatQuiz);
     setAnecdote(dujour);
+    // Une nouvelle histoire du jour : on repart de sa ville.
+    if ((dujour?.id ?? null) !== dernierDuJour.current) setOnglet('principale');
+    dernierDuJour.current = dujour?.id ?? null;
 
     // L'anecdote est à l'écran : c'est ici, et nulle part ailleurs, qu'une
     // lecture est constatée. Le cron d'envoi ne marque plus rien — c'était
@@ -237,22 +269,72 @@ export default function HomeScreen() {
 
     // Après le marquage, jamais avant : c'est lui qui fait passer la série
     // de 2 à 3 le jour même, sans quoi l'écran afficherait le compte d'hier.
-    const { data: mesures } = await supabase.rpc('mes_statistiques');
-    const statsDuJour = (mesures as Statistiques[] | null)?.[0] ?? null;
-    setStats(statsDuJour);
+    const statsDuJour = await chargerStats();
     // Seulement au passage de 5, deux secondes plus tard. Pas à chaque
     // ouverture d'une série déjà haute.
     if (statsDuJour) void signalerSerie(statsDuJour.serie);
 
     // Après l'anecdote du jour : celle qu'on vient de servir ne compte plus
-    // dans ce qu'il reste à lire.
-    setVoisinage(await chargerVoisinage());
-
-    // Après l'anecdote principale : sans deuxième ville, rien ne change.
-    setAnecdoteVille2(await chargerAnecdoteVille2());
+    // dans ce qu'il reste à lire, ni parmi les choix de demain. Ensemble, pour
+    // ne pas allonger l'attente ; affichés d'un coup, pour ne rien décaler.
+    const [autour, ville2, demain, annee] = await Promise.all([
+      chargerVoisinage(),
+      chargerAnecdoteVille2(),
+      dujour ? chargerChoixDemain() : null,
+      dujour ? chargerBilan() : null,
+    ]);
+    const bilanVu = annee ? await bilanDejaVu(annee.annee) : true;
+    setVoisinage(autour);
+    setAnecdoteVille2(ville2?.anecdote ?? null);
+    if (ville2?.lue) setVille2Lue(ville2.anecdote.id);
+    // Deuxième ville retirée ou épuisée : son onglet n'existe plus.
+    if (!ville2) setOnglet('principale');
+    // Prêt avant qu'on ouvre l'onglet, et sans retarder l'accueil : c'est
+    // l'autre onglet, rien ne bouge à l'écran.
+    else void preparerChoixVille2(ville2.anecdote.id);
+    setChoix(demain);
+    setBilan(bilanVu ? null : annee);
 
     setLoading(false);
     setRefreshing(false);
+  }
+
+  async function chargerStats(): Promise<Statistiques | null> {
+    const { data } = await supabase.rpc('mes_statistiques');
+    const mesures = (data as Statistiques[] | null)?.[0] ?? null;
+    setStats(mesures);
+    return mesures;
+  }
+
+  /** Ne dépend d'aucun autre appel : une lecture mal enregistrée ne cache pas le choix. */
+  async function preparerChoixVille2(idHistoire: string) {
+    if (choixVille2Pour.current !== idHistoire) {
+      choixVille2Pour.current = idHistoire;
+      setChoixVille2(null);
+    }
+    const demain = await chargerChoixDemain('ville2');
+    if (demain && choixVille2Pour.current === idHistoire) setChoixVille2(demain);
+  }
+
+  // L'histoire de la deuxième ville est lue quand son onglet s'ouvre, pas
+  // avant. Son choix de demain est déjà là, sauf échec : on le redemande.
+  const idVille2Ouverte = surVille2 ? anecdoteVille2.id : null;
+  useEffect(() => {
+    if (!idVille2Ouverte) return;
+    if (!choixVille2) void preparerChoixVille2(idVille2Ouverte);
+    (async () => {
+      const { error } = await supabase.rpc('marquer_anecdote_lue', { p_anecdote_id: idVille2Ouverte });
+      if (error) console.error(error);
+      else setVille2Lue(idVille2Ouverte);
+      await chargerStats();
+    })();
+  }, [idVille2Ouverte]);
+
+  function montrerVille(ville: VilleDuChoix) {
+    if (ville === onglet) return;
+    finDuTexte.current = null;
+    setOnglet(ville);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
   }
 
   /**
@@ -289,7 +371,7 @@ export default function HomeScreen() {
       setQuiz({ phase: 'aucun' });
       return;
     }
-    setQuiz({ phase: 'resultat', juste: resultat.juste, scores: resultat.scores });
+    setQuiz({ phase: 'resultat', ...resultat });
     scrollRef.current?.scrollTo({ y: 0, animated: false });
     // Après le résultat affiché, et seulement s'il est juste. Le délai est
     // dans `planifierAvisMagasin`, pas dans le bouton Vrai / Faux.
@@ -302,18 +384,8 @@ export default function HomeScreen() {
     setQuiz({ phase: 'aucun' });
   }
 
-  // L'anecdote de la deuxième ville se lit sur l'écran de relecture, qui la
-  // marque lue à l'ouverture, comme une anecdote ouverte depuis l'historique.
-  function ouvrirVille2() {
-    if (!anecdoteVille2) return;
-    navigation.navigate('Historique', {
-      screen: 'Anecdote',
-      params: { anecdote: anecdoteVille2 },
-    });
-  }
-
   function ouvrirSource() {
-    if (anecdote?.source_url) Linking.openURL(anecdote.source_url);
+    if (affichee?.source_url) Linking.openURL(affichee.source_url);
   }
 
   if (loading) {
@@ -338,14 +410,24 @@ export default function HomeScreen() {
     );
   }
 
-  if (!anecdote) {
-    return (
-      <ScrollView
-        contentContainerStyle={styles.center}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadTodayAnecdote(); }} />
-        }
-      >
+  // Sans deuxième ville, pas d'onglets : l'écran reste celui d'avant.
+  const onglets = anecdoteVille2 && (
+    <OngletsVilles
+      affichee={surVille2 ? 'ville2' : 'principale'}
+      onChoisir={montrerVille}
+      onglets={ongletsDuJour({
+        affichee: surVille2 ? 'ville2' : 'principale',
+        // Une question restée sans réponse cache encore son histoire.
+        principale: anecdote && { lue: quiz.phase !== 'question' },
+        villePrincipale,
+        ville2: { ville: anecdoteVille2.city, lue: ville2Lue === anecdoteVille2.id },
+      })}
+    />
+  );
+
+  if (!affichee) {
+    const vide = (
+      <>
         {/* Deux situations très différentes derrière un même écran vide : une
             ville épuisée revient demain, une ville non couverte ne reviendra
             jamais. L'ancien « reviens plus tard » promettait la première à
@@ -365,26 +447,40 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </>
         )}
-        <CarteVille2 anecdote={anecdoteVille2} onOuvrir={ouvrirVille2} />
+      </>
+    );
+    return (
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={onglets ? [styles.content, styles.contenuVide] : styles.center}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadTodayAnecdote(); }} />
+        }
+      >
+        {onglets}
+        {onglets ? <View style={styles.videSousOnglets}>{vide}</View> : vide}
       </ScrollView>
     );
   }
+
+  const ouvertes = nouveautesOuvertes();
+  const joker = ouvertes && stats ? libelleJoker(stats) : null;
+  const anniversaire = ouvertes ? libelleAnniversaire(affichee) : null;
+  const voisine = surVille2 ? null : libelleVoisine(affichee, voisinage);
+  const choixAffiche = surVille2 ? choixVille2 : choix;
+  const garderChoix = (id: string) =>
+    (surVille2 ? setChoixVille2 : setChoix)((c) => c && { ...c, choisie: id });
 
   return (
     <ScrollView
       ref={scrollRef}
       style={styles.container}
-      contentContainerStyle={styles.content}
+      // La place du clavier n'existe que pendant la saisie : voir
+      // usePlaceClavier. Ni `automaticallyAdjustKeyboardInsets`, qui laissait
+      // un vide sous l'accueil, ni KeyboardAvoidingView, trop court de la
+      // hauteur de la barre d'onglets.
+      contentContainerStyle={[styles.content, { paddingBottom: MARGE_BAS + placeClavier }]}
       keyboardShouldPersistTaps="handled"
-      // C'est UIKit qui réserve la place du clavier, pas nous.
-      //
-      // Un KeyboardAvoidingView calcule sa marge depuis le bas de sa propre
-      // zone : dans un onglet, celle-ci s'arrête au-dessus de la barre de
-      // navigation, et la marge obtenue est trop courte d'exactement la
-      // hauteur de cette barre — le champ restait sous le clavier. Cette
-      // propriété laisse le système ajuster l'encart de défilement, sans
-      // rien mesurer côté React.
-      automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
       // Referme le clavier au glissement : sur un texte long, on veut souvent
       // relire l'anecdote pendant qu'on rédige sa correction.
       keyboardDismissMode="interactive"
@@ -411,6 +507,7 @@ export default function HomeScreen() {
               <Text style={styles.record}>record {stats.record}</Text>
             )}
           </View>
+          {!!joker && <Text style={styles.joker}>{joker}</Text>}
 
           {/* La relance n'existe que s'il reste quelque chose à rattraper.
               Sans retard, l'écran est exactement celui d'avant. */}
@@ -440,34 +537,53 @@ export default function HomeScreen() {
         </View>
       )}
 
+      {/* Une fois par an, sous la série : ouvert ou écarté, il s'en va. */}
+      {!!bilan && <BilanAnnee bilan={bilan} onFerme={() => setBilan(null)} />}
+
       {/* L'accord se demande en haut, mais sous la série : il ne doit pas
           passer avant ce qu'on vient chercher en ouvrant l'app. */}
       {proposerVoisines(voisinage) && <CarteVoisines voisinage={voisinage!} onRepondre={repondre} />}
 
+      {/* Juste au-dessus de l'histoire : on voit d'emblée qu'il y en a deux. */}
+      {onglets}
+
       {/* Une anecdote d'une voisine le dit avant tout le reste : le lecteur
           sait toujours où il est. */}
-      {!!libelleVoisine(anecdote, voisinage) && (
-        <Text style={styles.voisineLibelle}>📍 {libelleVoisine(anecdote, voisinage)}</Text>
-      )}
+      {!!voisine && <Text style={styles.voisineLibelle}>📍 {voisine}</Text>}
 
       {/* A- / A+ restent au-dessus du quiz comme du texte : le lecteur les
           voit tout de suite, et ils ne sautent pas quand la question se termine. */}
-      <ReglageTaille />
+      <ReglageTaille>
+        {/* L'onglet dit déjà la ville : il ne reste que l'époque, sur la même
+            ligne pour ne pas repousser le texte. */}
+        {!!onglets && quizAffiche.phase !== 'question' && !!affichee.period && (
+          <Text style={[styles.eyebrow, styles.epoque]}>📖 {affichee.period}</Text>
+        )}
+      </ReglageTaille>
 
       {/* Le quiz, quand il y en a un, passe avant le texte : l'anecdote donne
           ensuite l'explication. */}
-      {quiz.phase === 'question' ? (
-        <QuestionQuiz anecdote={anecdote} onRepondre={repondreAuQuiz} onPasser={passerLeQuiz} />
+      {quizAffiche.phase === 'question' ? (
+        <QuestionQuiz anecdote={affichee} onRepondre={repondreAuQuiz} onPasser={passerLeQuiz} />
       ) : (
-      <>
-      {quiz.phase === 'resultat' && (
-        <ResultatQuiz anecdote={anecdote} juste={quiz.juste} scores={quiz.scores} />
+      // Une histoire par ville : changer d'onglet repart d'un bloc neuf.
+      <React.Fragment key={affichee.id}>
+      {quizAffiche.phase === 'resultat' && (
+        <ResultatQuiz
+          anecdote={affichee}
+          juste={quizAffiche.juste}
+          scores={quizAffiche.scores}
+          lecteurs={quizAffiche.lecteurs}
+        />
       )}
 
-      <Text style={styles.eyebrow}>
-        📖 Anecdote du jour · {anecdote.city}
-        {anecdote.period ? ` · ${anecdote.period}` : ''}
-      </Text>
+      {!onglets && (
+        <Text style={styles.eyebrow}>
+          📖 Anecdote du jour · {affichee.city}
+          {affichee.period ? ` · ${affichee.period}` : ''}
+        </Text>
+      )}
+      {!!anniversaire && <Text style={styles.anniversaire}>{anniversaire}</Text>}
       {/* L'accroche porte le titre à l'écran. `title` reste l'étiquette courte
           de la notification — les anecdotes générées avant l'accroche n'en ont
           pas, d'où le repli. Les deux suivent le même palier. */}
@@ -475,20 +591,20 @@ export default function HomeScreen() {
         style={[styles.title, mesureTitre(indice)]}
         allowFontScaling={AUTORISER_POLICE_SYSTEME}
       >
-        {texteDuTitre(anecdote)}
+        {texteDuTitre(affichee)}
       </Text>
       <Text
         style={[styles.body, mesureCorps(indice)]}
         allowFontScaling={AUTORISER_POLICE_SYSTEME}
         textBreakStrategy="highQuality"
       >
-        {anecdote.body}
+        {affichee.body}
       </Text>
 
       {/* En fin de texte, et seulement s'il y a une photo publiée : la photo
           donne envie de descendre, donc de lire. Pendant le quiz le fragment
           entier est masqué : l'image ne donne pas la réponse. */}
-      <ImageAnecdote key={anecdote.id} anecdote={anecdote} />
+      <ImageAnecdote anecdote={affichee} />
 
       {/* La source cliquable est ce qui rend « vérifiée » contrôlable par le
           lecteur, au lieu d'être une promesse à croire sur parole. */}
@@ -496,32 +612,43 @@ export default function HomeScreen() {
         finDuTexte.current = e.nativeEvent.layout.y + e.nativeEvent.layout.height;
         verifierSourceVisible();
       }}>
-        {anecdote.source_url ? (
+        {affichee.source_url ? (
           <TouchableOpacity onPress={ouvrirSource} accessibilityRole="link">
-            <Text style={styles.sourceLink}>Source : {anecdote.source} ↗</Text>
+            <Text style={styles.sourceLink}>Source : {affichee.source} ↗</Text>
           </TouchableOpacity>
         ) : (
-          <Text style={styles.source}>Source : {anecdote.source}</Text>
+          <Text style={styles.source}>Source : {affichee.source}</Text>
         )}
       </View>
 
       {/* Le partage vient après la source, jamais avant : ce qu'on transmet à
           un proche, c'est l'anecdote et sa preuve, dans cet ordre. */}
-      {quiz.phase === 'resultat' && <PartageResultatQuiz anecdote={anecdote} juste={quiz.juste} />}
+      {quizAffiche.phase === 'resultat' && <PartageResultatQuiz anecdote={affichee} juste={quizAffiche.juste} />}
 
-      <PartageAnecdote anecdote={anecdote} />
+      {/* L'histoire est finie, et l'onglet de l'autre ville est loin en haut. */}
+      {anecdoteVille2 && !surVille2 && ville2Lue !== anecdoteVille2.id && (
+        <SuiteVille2 anecdote={anecdoteVille2} onOuvrir={() => montrerVille('ville2')} />
+      )}
+
+      {/* C'est aussi le moment de donner envie de demain. */}
+      {!!choixAffiche && (
+        <ChoixDemain
+          choix={choixAffiche}
+          pour={surVille2 ? 'ville2' : 'principale'}
+          onChoisie={garderChoix}
+        />
+      )}
+
+      <PartageAnecdote anecdote={affichee} />
 
       {/* Le vote n'est pas réservé au jour de l'envoi : le même bloc sert à
           la relecture depuis l'historique, et n'apparaît que si rien n'a
           encore été dit sur cette anecdote. */}
-      <AvisAnecdote anecdote={anecdote} scrollRef={scrollRef} />
-      </>
+      <AvisAnecdote anecdote={affichee} scrollRef={scrollRef} onSaisie={setEnSaisie} />
+      </React.Fragment>
       )}
 
-      {/* Après tout le reste : l'anecdote de sa ville passe toujours avant. */}
-      <CarteVille2 anecdote={anecdoteVille2} onOuvrir={ouvrirVille2} />
-
-      {demandeNotif && userId && (
+      {demandeNotif && userId && anecdote && (
         <DemandeNotifications
           userId={userId}
           ville={anecdote.city}
@@ -532,33 +659,21 @@ export default function HomeScreen() {
   );
 }
 
-/** « Aussi aujourd'hui à … » : l'anecdote du jour de la deuxième ville. */
-function CarteVille2({ anecdote, onOuvrir }: { anecdote: Anecdote | null; onOuvrir: () => void }) {
-  if (!anecdote) return null;
-  return (
-    <TouchableOpacity
-      style={styles.ville2Carte}
-      onPress={onOuvrir}
-      accessibilityRole="button"
-      accessibilityLabel={`Lire l'anecdote du jour de ${anecdote.city}`}
-    >
-      <Text style={styles.ville2Libelle}>📍 Aussi aujourd'hui à {anecdote.city}</Text>
-      <Text style={styles.ville2Titre}>{texteDuTitre(anecdote)}</Text>
-      <Text style={styles.ville2Lire}>Lire ›</Text>
-    </TouchableOpacity>
-  );
-}
+const MARGE_BAS = 40;
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff' },
-  content: { padding: PADDING_LECTURE, paddingTop: 60, paddingBottom: 40 },
+  content: { padding: PADDING_LECTURE, paddingTop: 60 },
   center: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
+  contenuVide: { flexGrow: 1 },
+  videSousOnglets: { flexGrow: 1, justifyContent: 'center', alignItems: 'center' },
   serieBloc: { marginBottom: 14, alignItems: 'flex-start' },
   serieRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10, alignSelf: 'stretch' },
   serie: { flex: 1, fontSize: 14, fontWeight: '700', color: '#b3402f' },
   // Une série cassée n'est pas une alerte : elle perd la couleur, pas la place.
   serieCassee: { color: '#888' },
   record: { fontSize: 12, color: '#aaa' },
+  joker: { marginTop: 4, fontSize: 13, color: '#666' },
   relance: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -575,6 +690,8 @@ const styles = StyleSheet.create({
   ajour: { marginTop: 8, fontSize: 13, color: '#888' },
   ajourFort: { color: '#1a1a1a', fontWeight: '600' },
   eyebrow: { fontSize: 13, color: '#888', marginBottom: 8, fontWeight: '600' },
+  epoque: { marginBottom: 0 },
+  anniversaire: { fontSize: 14, lineHeight: 20, color: '#b3402f', marginBottom: 8, fontWeight: '700' },
   voisineLibelle: { fontSize: 13, color: '#b3402f', fontWeight: '700', marginBottom: 4 },
   voisinesCarte: {
     alignSelf: 'stretch',
@@ -585,18 +702,6 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 20,
   },
-  ville2Carte: {
-    alignSelf: 'stretch',
-    backgroundColor: '#faf6f2',
-    borderLeftWidth: 3,
-    borderLeftColor: '#b3402f',
-    borderRadius: 8,
-    padding: 16,
-    marginTop: 28,
-  },
-  ville2Libelle: { fontSize: 13, color: '#b3402f', fontWeight: '700', marginBottom: 6 },
-  ville2Titre: { fontSize: 17, fontWeight: '700', color: '#1a1a1a', lineHeight: 23 },
-  ville2Lire: { fontSize: 14, color: '#b3402f', fontWeight: '600', marginTop: 10 },
   voisinesTitre: { fontSize: 16, fontWeight: '700', color: '#1a1a1a', marginBottom: 6 },
   voisinesTexte: { fontSize: 14, color: '#444', lineHeight: 20 },
   voisinesBoutons: { flexDirection: 'row', gap: 10, marginTop: 14 },

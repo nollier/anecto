@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AppState,
   View,
   Text,
   StyleSheet,
@@ -13,9 +14,14 @@ import {
 import DateTimePicker from '@react-native-community/datetimepicker';
 import * as Application from 'expo-application';
 import * as Updates from 'expo-updates';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { supabase } from '../lib/supabase';
-import { oublierJetonPush, registerForPushNotificationsAsync } from '../lib/notifications';
+import {
+  activerNotifications,
+  etatPermission,
+  oublierJetonPush,
+  registerForPushNotificationsAsync,
+} from '../lib/notifications';
 import { connuParEnAttente, oublierConnuParEnAttente } from '../lib/connuPar';
 import { deviceTimezone } from '../lib/places';
 import CityPicker from '../components/CityPicker';
@@ -25,6 +31,8 @@ import { repondreVoisines } from '../lib/voisinage';
 import { VilleCouverte } from '../types';
 import { alerteReseau } from '../lib/avisMagasin';
 import { champsVille2 } from '../lib/ville2';
+import { ReglageEnvoi, chargerReglageEnvoi, choisirEmail, choisirPush } from '../lib/reglageEnvoi';
+import { normaliserHeure, phraseCanaux } from '../lib/creneauxNotif';
 
 export default function SettingsScreen() {
   const navigation = useNavigation<any>();
@@ -41,10 +49,63 @@ export default function SettingsScreen() {
   // Vrai tant que le profil n'a jamais eu de ville : le premier
   // enregistrement mène directement à l'anecdote du jour, déjà disponible.
   const [premiereConfig, setPremiereConfig] = useState(true);
+  // Nul : pas de profil, ou base sans l'édition par email. L'option est cachée.
+  const [parEmail, setParEmail] = useState<boolean | null>(null);
+  const [parPush, setParPush] = useState<boolean | null>(null);
+  // Le choix enregistré ne suffit pas : sans l'accord du téléphone, rien ne
+  // s'affiche. L'interrupteur montre ce que le lecteur reçoit vraiment.
+  const [permission, setPermission] = useState<'accordee' | 'demandable' | 'reglages' | null>(null);
+  // L'heure telle qu'en base (HH:MM), pour voir si elle a changé ailleurs.
+  const heureEnBase = useRef<string | null>(null);
 
   useEffect(() => {
     loadProfile();
   }, []);
+
+  // Les notifications se coupent aussi dans les réglages du téléphone : relu
+  // au retour dans l'app.
+  useEffect(() => {
+    const lire = () => etatPermission().then(setPermission);
+    lire();
+    const abonnement = AppState.addEventListener('change', (etat) => {
+      if (etat === 'active') lire();
+    });
+    return () => abonnement.remove();
+  }, []);
+
+  function afficherCanaux(reglage: ReglageEnvoi) {
+    setParEmail(reglage.parEmail);
+    setParPush(reglage.parPush);
+  }
+
+  // L'écran de demande de notification change l'heure et les canaux, et cet
+  // onglet reste monté : sans relecture, il afficherait l'ancienne heure, et
+  // « Enregistrer » la remettrait en base. L'heure n'est reprise que si elle a
+  // changé en base, pour ne pas effacer un choix pas encore enregistré ici.
+  useFocusEffect(
+    useCallback(() => {
+      let actif = true;
+      (async () => {
+        const { data } = await supabase.auth.getUser();
+        if (!data.user) return;
+        const [reglage, etat] = await Promise.all([
+          chargerReglageEnvoi(data.user.id),
+          etatPermission(),
+        ]);
+        if (!actif) return;
+        afficherCanaux(reglage);
+        setPermission(etat);
+        if (heureEnBase.current && reglage.heure && reglage.heure !== heureEnBase.current) {
+          heureEnBase.current = reglage.heure;
+          const [h, m] = reglage.heure.split(':').map(Number);
+          setNotifTime(new Date(new Date().setHours(h, m, 0, 0)));
+        }
+      })().catch((err) => console.warn('Réglage d\'envoi non relu', err));
+      return () => {
+        actif = false;
+      };
+    }, [])
+  );
 
   async function loadProfile() {
     const { data: userData } = await supabase.auth.getUser();
@@ -78,6 +139,7 @@ export default function SettingsScreen() {
     if (data.notification_hour) {
       const [h, m] = data.notification_hour.split(':').map(Number);
       setNotifTime(new Date(new Date().setHours(h, m, 0, 0)));
+      heureEnBase.current = normaliserHeure(data.notification_hour);
     }
   }
 
@@ -101,8 +163,12 @@ export default function SettingsScreen() {
       // À la toute première configuration, pas de fenêtre système : elle sera
       // proposée après la première lecture, précédée d'une explication
       // (DemandeNotifications). Ensuite, enregistrer ses réglages reste un
-      // geste explicite qui peut la déclencher, comme avant.
-      const pushToken = await registerForPushNotificationsAsync({ demander: !premiereConfig });
+      // geste explicite qui peut la déclencher, comme avant. Jamais si le
+      // lecteur a coupé les notifications.
+      const pushToken =
+        parPush === false
+          ? null
+          : await registerForPushNotificationsAsync({ demander: !premiereConfig });
       const hh = String(notifTime.getHours()).padStart(2, '0');
       const mm = String(notifTime.getMinutes()).padStart(2, '0');
 
@@ -128,6 +194,7 @@ export default function SettingsScreen() {
         alerteReseau('Erreur', error.message);
         return;
       }
+      heureEnBase.current = `${hh}:${mm}`;
       if ('connu_par_le' in connuPar) oublierConnuParEnAttente(userData.user.id);
 
       // Après l'enregistrement du profil, et jamais dans le même payload : la
@@ -142,6 +209,12 @@ export default function SettingsScreen() {
         if (erreurJeton) console.warn('Jeton push non enregistré', erreurJeton.message);
       }
 
+      // Relu : à la création du profil, les deux canaux viennent d'être activés
+      // par la base.
+      const reglage = await chargerReglageEnvoi(userData.user.id);
+      afficherCanaux(reglage);
+      setPermission(await etatPermission());
+
       setLegacyCity(null);
       if (ville2 && ville2.place_id === city.place_id) setVille2(null);
 
@@ -155,7 +228,9 @@ export default function SettingsScreen() {
           'Ta première anecdote est prête',
           pushToken
             ? `La voici ! Les suivantes arriveront chaque jour à ${hh}:${mm}, dès demain.`
-            : `La voici ! Les suivantes seront prêtes chaque jour dans l'onglet Aujourd'hui.`
+            : reglage.parEmail
+              ? `La voici ! Les suivantes arriveront chaque jour par email à ${hh}:${mm}, dès demain.`
+              : `La voici ! Les suivantes seront prêtes chaque jour dans l'onglet Aujourd'hui.`
         );
         return;
       }
@@ -164,7 +239,9 @@ export default function SettingsScreen() {
         ville2 && ville2.place_id !== city.place_id ? `${city.ville} et ${ville2.ville}` : city.ville;
       Alert.alert(
         'Enregistré',
-        pushToken
+        reglage.parEmail !== null
+          ? `Anecdotes de ${villes} : ${phraseCanaux(!!pushToken, reglage.parEmail, `${hh}:${mm}`)}`
+          : pushToken
           ? `Anecdotes de ${villes} tous les jours à ${hh}:${mm}.`
           : `Anecdotes de ${villes} tous les jours à ${hh}:${mm}.\n\nLes notifications ne sont pas disponibles ici (Expo Go, ou projectId EAS manquant) : l'anecdote reste consultable dans l'onglet Aujourd'hui.`
       );
@@ -199,6 +276,43 @@ export default function SettingsScreen() {
       setVoisines(avant);
       alerteReseau('Erreur', err instanceof Error ? err.message : "Le réglage n'a pas été enregistré.");
     }
+  }
+
+  // Enregistré sur-le-champ, comme les villes voisines.
+  async function basculerEmail(valeur: boolean) {
+    const avant = parEmail;
+    setParEmail(valeur);
+    try {
+      const { data } = await supabase.auth.getUser();
+      if (!data.user) throw new Error('Reconnecte-toi pour enregistrer.');
+      await choisirEmail(data.user.id, valeur);
+    } catch (err) {
+      setParEmail(avant);
+      alerteReseau('Erreur', err instanceof Error ? err.message : "Le réglage n'a pas été enregistré.");
+    }
+  }
+
+  // Remettre les notifications demande aussi l'accord du téléphone : fenêtre
+  // du système si elle peut encore s'afficher, sinon ses réglages.
+  async function basculerPush(valeur: boolean) {
+    const avant = parPush;
+    setParPush(valeur);
+    try {
+      const { data } = await supabase.auth.getUser();
+      if (!data.user) throw new Error('Reconnecte-toi pour enregistrer.');
+      await choisirPush(data.user.id, valeur);
+    } catch (err) {
+      setParPush(avant);
+      alerteReseau('Erreur', err instanceof Error ? err.message : "Le réglage n'a pas été enregistré.");
+      return;
+    }
+    if (!valeur) return;
+    if ((await etatPermission()) === 'reglages') {
+      Linking.openSettings();
+      return;
+    }
+    await activerNotifications();
+    setPermission(await etatPermission());
   }
 
   function supprimerCompte() {
@@ -244,7 +358,9 @@ export default function SettingsScreen() {
       </Text>
       <CityPicker value={ville2} onChange={setVille2} />
 
-      <Text style={styles.label}>Heure de notification quotidienne</Text>
+      <Text style={styles.label}>
+        {parPush === null ? 'Heure de notification quotidienne' : 'Heure de ton histoire du jour'}
+      </Text>
       <TouchableOpacity style={styles.timeBtn} onPress={() => setShowPicker(true)}>
         <Text style={styles.timeBtnText}>
           {String(notifTime.getHours()).padStart(2, '0')}:{String(notifTime.getMinutes()).padStart(2, '0')}
@@ -262,6 +378,45 @@ export default function SettingsScreen() {
             if (selected) setNotifTime(selected);
           }}
         />
+      )}
+
+      {parPush !== null && parEmail !== null && (
+        <>
+          <Text style={styles.label}>Comment la recevoir</Text>
+          <Text style={styles.aide}>
+            {parEmail || (parPush && permission === 'accordee')
+              ? "L'un, l'autre ou les deux : coupe ce que tu ne veux plus."
+              : "Tout est coupé. Ton histoire t'attend quand même chaque jour sur l'accueil."}
+          </Text>
+          <View style={styles.voisinesLigne}>
+            <View style={styles.canal}>
+              <Text style={styles.canalNom}>Notification</Text>
+              <Text style={styles.canalTexte}>
+                {parPush && permission === 'reglages'
+                  ? 'Coupée dans les réglages de ton téléphone.'
+                  : "Sur ce téléphone, à l'heure choisie."}
+              </Text>
+            </View>
+            <Switch
+              value={parPush && permission === 'accordee'}
+              onValueChange={basculerPush}
+              accessibilityLabel="Histoire du jour par notification"
+            />
+          </View>
+          <View style={[styles.voisinesLigne, styles.canalSuivant]}>
+            <View style={styles.canal}>
+              <Text style={styles.canalNom}>Email</Text>
+              <Text style={styles.canalTexte}>
+                L'histoire complète, à la même heure, si tu ne l'as pas déjà lue.
+              </Text>
+            </View>
+            <Switch
+              value={parEmail}
+              onValueChange={basculerEmail}
+              accessibilityLabel="Histoire du jour par email"
+            />
+          </View>
+        </>
       )}
 
       <Text style={styles.label}>Villes voisines</Text>
@@ -334,6 +489,10 @@ const styles = StyleSheet.create({
   timeBtnText: { fontSize: 22, fontWeight: '700' },
   voisinesLigne: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   voisinesTexte: { flex: 1, fontSize: 14, color: '#555', lineHeight: 20 },
+  canal: { flex: 1 },
+  canalNom: { fontSize: 16, fontWeight: '600', color: '#1a1a1a' },
+  canalTexte: { fontSize: 14, color: '#555', lineHeight: 20, marginTop: 2 },
+  canalSuivant: { marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: '#eee' },
   saveBtn: { backgroundColor: '#222', padding: 16, borderRadius: 10, alignItems: 'center', marginTop: 40 },
   saveBtnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
   secondaryBtn: {

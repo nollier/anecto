@@ -14,6 +14,7 @@ import { supabase } from './src/lib/supabase';
 import { syncPushToken } from './src/lib/notifications';
 import { declarerProvenance } from './src/lib/provenance';
 import { noter } from './src/lib/mesure';
+import { reglerApercu } from './src/lib/ouverture';
 import { doitDemanderConnuPar, signalerQuestionConnuPar } from './src/lib/connuPar';
 import ConnuPar from './src/components/ConnuPar';
 import HomeScreen from './src/screens/HomeScreen';
@@ -163,11 +164,13 @@ function Application() {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
+      reglerApercu(data.session?.user);
       setSession(data.session);
       setLoading(false);
     });
 
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      reglerApercu(newSession?.user);
       setSession(newSession);
     });
 

@@ -1,6 +1,6 @@
 -- Cas du réassort : complément, plafond, aucun lecteur sous le seuil.
 -- À lancer sur une base qui a déjà les fixtures et la migration
--- 20261130180000_reassort_dix_validees.sql. Chaque scénario annule ses
+-- 20261130164221_reassort_dix_validees.sql. Chaque scénario annule ses
 -- écritures. Un échec lève une exception.
 
 create or replace function public._test_ok(p_label text, p_ok boolean, p_detail text default '')

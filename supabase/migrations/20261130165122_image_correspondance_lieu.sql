@@ -4,7 +4,7 @@
 -- « de [ville] ». Elle ne trouvait rien, et le premier fichier Commons
 -- montrait souvent un autre lieu : la station de tram pour l'hôtel de ville,
 -- la cathédrale pour le Gros-Horloge. Cette migration est additive. Elle ne
--- réécrit pas `20261130170000_image_facultative`.
+-- réécrit pas `20261130162622_image_facultative`.
 --
 -- `anecdotes.wikidata_qid` est facultatif. Quand il est rempli (Q…),
 -- image-anecdote lit la propriété P18 de cette entité avant toute recherche.
