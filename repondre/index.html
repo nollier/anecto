@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Anecto : répondre à un lecteur</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Public+Sans:wght@400;500;700&display=swap">
+<!--
+  Relire, corriger et envoyer la réponse à un lecteur. Le jeton est dans le
+  fragment (#t=…), qui ne quitte pas le navigateur. Ouvrir la page n'envoie
+  rien : seul le bouton appelle la fonction `messages-lecteurs`.
+-->
+<style>
+  :root {
+    --papier: #ffffff;
+    --encre: #161514;
+    --brique: #a8402f;
+    --grave: #6d635e;
+    --filet: #e6e1db;
+    --surface: #faf8f6;
+    --vert: #3f8f4f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --papier: #131211;
+      --encre: #ece8e3;
+      --brique: #e08268;
+      --grave: #a09690;
+      --filet: #2c2926;
+      --surface: #1b1917;
+      --vert: #79c088;
+    }
+  }
+  :root[data-theme="dark"] {
+    --papier: #131211;
+    --encre: #ece8e3;
+    --brique: #e08268;
+    --grave: #a09690;
+    --filet: #2c2926;
+    --surface: #1b1917;
+    --vert: #79c088;
+  }
+  * { box-sizing: border-box; }
+  body {
+    background: var(--papier);
+    color: var(--encre);
+    font-family: 'Public Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 16px;
+    line-height: 1.65;
+    margin: 0;
+    padding: clamp(2rem, 6vw, 4rem) 16px 5rem;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 36rem; margin: 0 auto; }
+  .eyebrow { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--brique); }
+  h1 { font-family: 'Instrument Serif', Georgia, serif; font-weight: 400; font-size: clamp(1.75rem, 6vw, 2.25rem); line-height: 1.15; margin: 0.5rem 0 0.75rem; }
+  .accroche { font-size: 1.0625rem; color: var(--grave); margin: 0 0 1.5rem; }
+  .corps p { margin: 0 0 1rem; }
+  .bloc { background: var(--surface); border-left: 3px solid var(--brique); padding: 14px 16px; margin: 1.75rem 0; font-size: 0.9375rem; }
+  .bloc h2 { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; margin: 0 0 0.5rem; color: var(--brique); }
+  .bloc ul { margin: 0; padding-left: 1.1rem; }
+  .bloc pre { white-space: pre-wrap; font: inherit; margin: 0; color: var(--grave); }
+  a { color: var(--brique); }
+  .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 2rem; }
+  button { font: inherit; font-weight: 700; border: 0; border-radius: 6px; padding: 12px 20px; cursor: pointer; }
+  .valider { background: var(--vert); color: #fff; }
+  .rejeter { background: transparent; color: var(--brique); border: 1px solid var(--brique); }
+  .reecrire { background: transparent; color: var(--grave); border: 1px solid var(--grave); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .etat { margin-top: 1.5rem; font-weight: 700; }
+  .meta { font-size: 0.875rem; color: var(--grave); }
+  .texte { white-space: pre-wrap; overflow-wrap: anywhere; }
+  label { display: block; font-weight: 700; margin-bottom: 0.5rem; }
+  textarea { width: 100%; min-height: 16rem; font: inherit; color: inherit; background: var(--papier); border: 1px solid var(--filet); border-radius: 6px; padding: 12px; resize: vertical; }
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">Répondre à un lecteur</div>
+  <div id="contenu"><p class="meta">Chargement…</p></div>
+</main>
+<script>
+  const FONCTION = 'https://swvhclxwchrhyhtrvmhb.supabase.co/functions/v1/messages-lecteurs';
+  const jeton = new URLSearchParams(location.hash.slice(1)).get('t');
+  const contenu = document.getElementById('contenu');
+
+  // Le message vient d'un inconnu : toujours du texte, jamais du HTML.
+  function el(tag, attrs, ...enfants) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, v);
+    n.append(...enfants);
+    return n;
+  }
+
+  async function appeler(action, plus) {
+    const res = await fetch(FONCTION, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jeton, action, ...plus }),
+    });
+    return { ok: res.ok, corps: await res.json().catch(() => ({})) };
+  }
+
+  const bloc = (titre, texte) => el('div', { class: 'bloc' }, el('h2', {}, titre), el('div', { class: 'texte' }, texte));
+  const erreur = (message) => contenu.replaceChildren(el('p', { class: 'etat', role: 'alert' }, message));
+
+  async function charger() {
+    if (!jeton) return erreur('Lien incomplet.');
+    const { ok, corps: m } = await appeler('lire');
+    if (!ok) return erreur(m.error || 'Lien invalide ou expiré.');
+
+    const champ = el('textarea', { id: 'reponse', maxlength: '5000' });
+    champ.value = m.brouillon || '';
+    const bouton = el('button', { class: 'valider', type: 'button' }, 'Envoyer');
+    const etat = el('p', { class: 'etat', role: 'status' });
+
+    bouton.addEventListener('click', async () => {
+      if (!champ.value.trim()) { etat.textContent = 'La réponse est vide.'; return; }
+      bouton.disabled = champ.disabled = true;
+      etat.textContent = 'Envoi en cours…';
+      try {
+        const r = await appeler('envoyer', { reponse: champ.value });
+        if (r.ok) { etat.textContent = `Réponse envoyée à ${m.expediteur}.`; return; }
+        etat.textContent = r.corps.error || "L'envoi a échoué.";
+        bouton.disabled = champ.disabled = false;
+      } catch {
+        etat.textContent = "Connexion perdue. Recharge la page pour savoir si la réponse est partie.";
+      }
+    });
+
+    contenu.replaceChildren(
+      el('h1', {}, m.sujet || 'Message reçu'),
+      el('p', { class: 'meta' }, `${m.expediteur}, le ${new Date(m.recu_at).toLocaleString('fr-FR')}`),
+      bloc('Message reçu', m.message),
+      ...(m.verification ? [bloc('Vérification', m.verification)] : []),
+      el('label', { for: 'reponse' }, 'Ta réponse'),
+      champ,
+      el('div', { class: 'actions' }, bouton),
+      etat,
+    );
+  }
+
+  charger().catch(() => erreur('Connexion impossible. Recharge la page.'));
+</script>
+</body>
+</html>
