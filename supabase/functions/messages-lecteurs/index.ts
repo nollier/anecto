@@ -34,9 +34,11 @@ const VALIDITE_LIEN_JOURS = 30;
 const REPONSE_MAX = 5000;
 
 async function releverBoite(supabase: SupabaseClient) {
-  const adresse = Deno.env.get('ANECTO_FROM_EMAIL');
+  // Même adresse que l'expéditeur de mail.ts : les réponses y reviennent.
+  const adresse = lireReglages()?.expediteur;
   const motDePasse = Deno.env.get('MAILFR_IMAP_PASS');
-  if (!adresse || !motDePasse) throw new Error('ANECTO_FROM_EMAIL ou MAILFR_IMAP_PASS manquant.');
+  if (!adresse) throw new Error('Configuration SMTP incomplète.');
+  if (!motDePasse) throw new Error('MAILFR_IMAP_PASS manquant.');
 
   const connexion = await Deno.connectTls({
     hostname: Deno.env.get('MAILFR_IMAP_HOST') ?? 'imap.mail.fr',

@@ -17,6 +17,6 @@ trap cleanup EXIT
 psql_as -d postgres -c "drop database if exists ${db};" >/dev/null
 psql_as -d postgres -c "create database ${db};" >/dev/null
 psql_as -d "$db" -f "$root/supabase/tests/messages_lecteurs_fixtures.sql" >/dev/null
-psql_as -d "$db" -f "$root/supabase/migrations/20261225220000_messages_lecteurs.sql" >/dev/null
+psql_as -d "$db" -f "$root/supabase/migrations/20261225220711_messages_lecteurs.sql" >/dev/null
 psql_as -d "$db" -f "$root/supabase/tests/messages_lecteurs.sql"
 echo "messages des lecteurs : scénarios SQL ok"
