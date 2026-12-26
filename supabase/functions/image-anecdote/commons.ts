@@ -283,10 +283,12 @@ export function distanceKm(a: Coordonnees, b: Coordonnees): number {
  */
 export function entiteDansLaVille(
   entite: EntiteWikidata,
-  ville: { nom: string; qid: string | null; coords: Coordonnees | null },
+  ville: { nom: string; qid: string | null; coords: Coordonnees | null; homonyme?: boolean },
   parents: Map<string, EntiteWikidata>,
 ): boolean {
-  const nomVille = simplifier(ville.nom.trim());
+  // Une commune homonyme ne se reconnaît pas à son nom, seulement à son
+  // identifiant ou à sa position.
+  const nomVille = ville.homonyme ? '' : simplifier(ville.nom.trim());
   const vus = new Set<string>();
   const pile = [...idsP131(entite)];
   let garde = 0;
@@ -489,17 +491,25 @@ export function titreHorsSujet(titre: string, libelle: string): boolean {
 /**
  * Fichier Commons hors P18 : le titre ou la description contient le monument
  * et la ville, et le titre ne désigne pas autre chose. Sinon, on passe.
+ * `territoire` : pour une ville homonyme, le département ou l'île doit aussi
+ * figurer dans le titre ou la description.
  */
 export function fichierCorrespond(
   titre: string,
   description: string | null | undefined,
   libelle: string,
   ville: string,
+  territoire?: string | null,
 ): boolean {
   if (!libelle.trim() || !ville.trim()) return false;
   if (titreHorsSujet(titre, libelle)) return false;
   const mots = motsDistinctifs(libelle);
   if (mots.length === 0) return false;
+  if (territoire) {
+    // « La Réunion » s'écrit « Réunion Island » dans une description anglaise.
+    const nom = tokensSimples(territoire.replace(/^La /, ''));
+    if (!contientDansLOrdre(`${titre} ${description ?? ''}`, nom)) return false;
+  }
   return [titre, description ?? ''].some(
     (champ) => contientDansLOrdre(champ, mots) && contientDansLOrdre(champ, tokensSimples(ville)),
   );

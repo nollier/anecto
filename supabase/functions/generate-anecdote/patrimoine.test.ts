@@ -88,3 +88,15 @@ test('écarte les notices déjà exploitées', () => {
   );
   assert.deepEqual(docs, []);
 });
+
+test('le code INSEE sépare les communes homonymes', () => {
+  const sources = [
+    notice('PA1', 'Chapelle de l’Oise', 'Saint-Paul', '60591'),
+    notice('PA2', 'Domaine de Villèle', 'Saint-Paul', '97415'),
+  ];
+  assert.deepEqual(selectionnerNotices(sources, 'Saint-Paul'), []);
+  assert.deepEqual(
+    selectionnerNotices(sources, 'Saint-Paul', [], { insee: '97415' }).map((d) => d.title),
+    ['Domaine de Villèle']
+  );
+});

@@ -66,8 +66,8 @@ function communes(source: Source): string[] {
   return typeof com === 'string' ? [com] : [];
 }
 
-/** Départements des notices, lus dans le code INSEE (« 42207 » → « 42 »). */
-function departements(source: Source): string[] {
+/** Codes INSEE des communes d'une notice. */
+function codesInsee(source: Source): string[] {
   let insee: unknown = source.INSEE;
   if (typeof insee === 'string' && insee.trim().startsWith('[')) {
     try {
@@ -77,8 +77,12 @@ function departements(source: Source): string[] {
     }
   }
   const codes = Array.isArray(insee) ? insee : [insee];
-  return codes
-    .filter((c): c is string => typeof c === 'string' && c.length >= 2)
+  return codes.filter((c): c is string => typeof c === 'string' && c.length >= 2);
+}
+
+/** Départements des notices, lus dans le code INSEE (« 42207 » → « 42 »). */
+function departements(source: Source): string[] {
+  return codesInsee(source)
     // Corse (2A, 2B) et outre-mer (971…) : trois caractères suffisent à les
     // distinguer, deux suffisent ailleurs.
     .map((c) => (c.startsWith('97') ? c.slice(0, 3) : c.slice(0, 2)));
@@ -95,7 +99,8 @@ function departements(source: Source): string[] {
  * d'abord parmi les notices assez longues pour porter un récit (le plan
  * écarte les autres), puis parmi le reste.
  *
- * Rend une liste vide quand la commune est ambiguë. `facets[COM]` filtre sur
+ * Quand le nom existe dans plusieurs départements, seules restent les notices
+ * qui portent le code INSEE de la commune ; sans ce code, aucune. `facets[COM]` filtre sur
  * le nom seul, et Saint-Paul existe dans une dizaine de départements : mieux
  * vaut pas de notice qu'une chapelle de Saint-Paul (Oise) dans une anecdote
  * sur Saint-Paul de La Réunion.
@@ -104,13 +109,15 @@ export function selectionnerNotices(
   sources: Source[],
   city: string,
   exclure: string[] = [],
-  { max = MAX_NOTICES, hasard = Math.random }: { max?: number; hasard?: () => number } = {}
+  { max = MAX_NOTICES, hasard = Math.random, insee }: { max?: number; hasard?: () => number; insee?: string } = {}
 ): SourceDoc[] {
   const ville = simplifier(city);
-  const deLaVille = sources.filter((s) => communes(s).some((c) => simplifier(c) === ville));
+  let deLaVille = sources.filter((s) => communes(s).some((c) => simplifier(c) === ville));
 
   const dpts = new Set(deLaVille.flatMap(departements));
-  if (dpts.size > 1) {
+  if (dpts.size > 1 && insee) {
+    deLaVille = deLaVille.filter((s) => codesInsee(s).includes(insee));
+  } else if (dpts.size > 1) {
     console.error(
       `Mérimée : « ${city} » existe dans plusieurs départements (${[...dpts].join(', ')}), notices écartées.`
     );
@@ -153,11 +160,13 @@ export function selectionnerNotices(
  *                c'est ce qui fait tourner le dossier d'un lot à l'autre.
  * @param max     nombre de notices rendues. La correction relit une notice
  *                précise par son titre : elle demande tout.
+ * @param insee   code de la commune, pour écarter ses homonymes.
  */
 export async function fetchPatrimoineDocs(
   city: string,
   exclure: string[] = [],
-  max = MAX_NOTICES
+  max = MAX_NOTICES,
+  insee?: string
 ): Promise<SourceDoc[]> {
   const params = new URLSearchParams();
   params.append('bases[]', 'merimee');
@@ -189,5 +198,5 @@ export async function fetchPatrimoineDocs(
     .map((hit) => hit?._source)
     .filter((s): s is Source => !!s && typeof s === 'object');
 
-  return selectionnerNotices(sources, city, exclure, { max });
+  return selectionnerNotices(sources, city, exclure, { max, insee });
 }

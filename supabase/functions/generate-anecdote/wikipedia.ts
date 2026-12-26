@@ -305,14 +305,16 @@ const HORS_MENTIONS =
  * selon le moteur de Wikipédia. Le titre de l'article de la ville en est
  * retiré : on cherche ce qui en parle ailleurs.
  */
-async function trouverMentions(cityTitle: string): Promise<string[]> {
+async function trouverMentions(cityTitle: string, territoire?: string): Promise<string[]> {
   const nom = cityTitle.replace(/\s*\(.*\)$/, '');
   let titres: string[] = [];
   try {
     const data = await call({
       action: 'query',
       list: 'search',
-      srsearch: `"${nom}"`,
+      // Une ville homonyme se cherche avec son territoire : « "Le Port" » seul
+      // ramène tous les ports de France.
+      srsearch: territoire ? `"${nom}" "${territoire}"` : `"${nom}"`,
       srlimit: '100',
       srnamespace: '0',
     });
@@ -414,13 +416,15 @@ export async function fetchExtract(title: string): Promise<SourceDoc | null> {
  *                Contrairement à `exclure`, ils sont écartés même quand il
  *                ne reste que l'article de la ville et son histoire : relire
  *                un article qui vient de ne rien donner ne donnera rien.
+ * @param territoire département ou île, pour une ville qui a des homonymes.
  */
 export async function fetchWikipediaDocs(
   city: string,
   exclure: string[] = [],
   axe: Axe = 'patrimoine',
   titreImpose?: string,
-  steriles: string[] = []
+  steriles: string[] = [],
+  territoire?: string
 ): Promise<SourceDoc[]> {
   const cityTitle = titreImpose ?? (await findCityTitle(city));
   if (!cityTitle) return [];
@@ -436,7 +440,7 @@ export async function fetchWikipediaDocs(
         : axe === 'histoire'
           ? await trouverHistoire(cityTitle)
           : axe === 'mentions'
-            ? await trouverMentions(cityTitle)
+            ? await trouverMentions(cityTitle, territoire)
             : await trouverMonuments(cityTitle);
   } catch (err) {
     console.error(`Wikipédia ${axe}`, err);

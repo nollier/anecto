@@ -29,6 +29,7 @@ import {
   type EntiteWikidata,
   type ImageProposee,
 } from './commons.ts';
+import type { Commune } from './commune.ts';
 
 const WIKIDATA = 'https://www.wikidata.org/w/api.php';
 const COMMONS = 'https://commons.wikimedia.org/w/api.php';
@@ -44,6 +45,8 @@ const EXT_OK = /\.(jpe?g|png|webp)$/i;
 
 export interface ContexteImage {
   ville: string;
+  /** La commune identifiée. Elle écarte les homonymes (voir commune.ts). */
+  commune?: Commune | null;
   titre: string;
   monument: string | null;
   /** Libellé français accentué, sans la ville. Sinon on le cherche dans `textes`. */
@@ -69,7 +72,7 @@ export async function proposerImage(
   const deja = new Set<string>();
 
   if (qid || libelle) {
-    const p18 = await enSilence(() => fichiersP18({ ville: ctx.ville, libelle, qid }, fetchImpl));
+    const p18 = await enSilence(() => fichiersP18({ ville: ctx.ville, commune: ctx.commune, libelle, qid }, fetchImpl));
     const retenue = await premiereValable(p18, deja, alt, fetchImpl, {
       controleCommons: false,
       libelle,
@@ -81,11 +84,13 @@ export async function proposerImage(
   // Sans libellé accentué, la recherche Commons partait du slug et ramenait
   // un autre lieu. On ne propose rien.
   if (!libelle) return null;
-  const recherche = await enSilence(() => fichiersCommons(libelle, ctx.ville, fetchImpl));
+  const territoire = ctx.commune?.homonyme ? ctx.commune.territoire : null;
+  const recherche = await enSilence(() => fichiersCommons(libelle, ctx.ville, territoire, fetchImpl));
   return premiereValable(recherche, deja, alt, fetchImpl, {
     controleCommons: true,
     libelle,
     ville: ctx.ville,
+    territoire,
   });
 }
 
@@ -103,7 +108,7 @@ async function premiereValable(
   deja: Set<string>,
   alt: string,
   fetchImpl: typeof fetch,
-  opts: { controleCommons: boolean; libelle: string | null; ville: string },
+  opts: { controleCommons: boolean; libelle: string | null; ville: string; territoire?: string | null },
 ): Promise<ImageProposee | null> {
   for (const nom of noms) {
     const cle = nom.toLowerCase();
@@ -120,7 +125,7 @@ async function premiereValable(
 }
 
 async function fichiersP18(
-  ctx: { ville: string; libelle: string | null; qid: string | null },
+  ctx: { ville: string; commune?: Commune | null; libelle: string | null; qid: string | null },
   fetchImpl: typeof fetch,
 ): Promise<string[]> {
   if (ctx.qid) {
@@ -147,7 +152,7 @@ async function fichiersP18(
   );
   if (candidats.length === 0) return [];
 
-  const ville = await resoudreVille(ctx.ville, fetchImpl);
+  const ville = await resoudreVille(ctx.ville, ctx.commune ?? null, fetchImpl);
   const ids = candidats.map((c) => c.id).slice(0, 4);
   const entites = await lireEntites(ids, fetchImpl);
   if (ville.qid && ville.entite) entites.set(ville.qid, ville.entite);
@@ -168,12 +173,13 @@ async function fichiersP18(
 async function fichiersCommons(
   libelle: string,
   ville: string,
+  territoire: string | null,
   fetchImpl: typeof fetch,
 ): Promise<string[]> {
   const data = await appeler(fetchImpl, COMMONS, {
     action: 'query',
     list: 'search',
-    srsearch: requeteLieu(libelle, ville),
+    srsearch: [requeteLieu(libelle, ville), territoire].filter(Boolean).join(' '),
     srnamespace: '6',
     srlimit: '8',
   });
@@ -220,7 +226,7 @@ async function meilleureVignette(
   nom: string,
   alt: string,
   fetchImpl: typeof fetch,
-  opts: { controleCommons: boolean; libelle: string | null; ville: string },
+  opts: { controleCommons: boolean; libelle: string | null; ville: string; territoire?: string | null },
 ): Promise<ImageProposee | null> {
   for (const largeur of LARGEURS) {
     const data = await appeler(fetchImpl, COMMONS, {
@@ -235,7 +241,7 @@ async function meilleureVignette(
     if (!page) continue;
     const titre = page.titre || nom;
     if (opts.controleCommons) {
-      if (!opts.libelle || !fichierCorrespond(titre, page.description, opts.libelle, opts.ville)) {
+      if (!opts.libelle || !fichierCorrespond(titre, page.description, opts.libelle, opts.ville, opts.territoire)) {
         return null;
       }
     }
@@ -249,8 +255,21 @@ async function meilleureVignette(
 
 async function resoudreVille(
   nom: string,
+  commune: Commune | null,
   fetchImpl: typeof fetch,
-): Promise<{ nom: string; qid: string | null; coords: ReturnType<typeof coordonnees>; entite: EntiteWikidata | null }> {
+): Promise<{
+  nom: string;
+  qid: string | null;
+  coords: ReturnType<typeof coordonnees>;
+  entite: EntiteWikidata | null;
+  homonyme?: boolean;
+}> {
+  // Trouvée par son code INSEE : pas de recherche par nom, qui rend au hasard
+  // l'une des communes homonymes.
+  if (commune?.qid) {
+    const entite = (await lireEntites([commune.qid], fetchImpl)).get(commune.qid) ?? null;
+    return { nom, qid: commune.qid, coords: entite ? coordonnees(entite) : null, entite, homonyme: commune.homonyme };
+  }
   const data = await appeler(fetchImpl, WIKIDATA, {
     action: 'wbsearchentities',
     search: nom,

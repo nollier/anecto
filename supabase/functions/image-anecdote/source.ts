@@ -176,7 +176,8 @@ export async function imageDeLaSource(
         continue;
       }
       const titre = titreWikipedia(source.url);
-      if (titre && simplifier(titre) !== simplifier(ctx.ville)) {
+      // « Saint-Paul (La Réunion) » est l'article de la ville, comme « Colmar ».
+      if (titre && simplifier(titre.replace(/\s*\(.*\)$/, '')) !== simplifier(ctx.ville)) {
         const image = await imageWikipedia(titre, alt, ctx.ville, fetchImpl);
         if (image) return image;
       }

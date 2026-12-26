@@ -71,11 +71,13 @@ import {
   sujetImpose,
   trierPropositions,
 } from './plan.ts';
+import { type Commune, communeDe, lecturesBase } from './commune.ts';
 import { corsHeaders, fail, json } from './http.ts';
 import { CONSIGNE_SYSTEM, consignePrompt, normaliserConsigne, type ReponseConsigne } from './consigneImage.ts';
 
 const ADMIN_SECRET = Deno.env.get('ANECTO_ADMIN_SECRET');
 const DEEPSEEK_API_KEY = Deno.env.get('DEEPSEEK_API_KEY');
+const GOOGLE_KEY = Deno.env.get('GOOGLE_MAPS_API_KEY');
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -118,30 +120,31 @@ function budget(docs: SourceDoc[], max: number): SourceDoc[] {
 }
 
 /**
- * Le dossier soumis au modèle. Les deux sources sont interrogées en parallèle
+ * Le dossier soumis au modèle. La commune donne le titre exact de l'article :
+ * « Saint-Paul » seul ramenait Paul de Tarse, la basilique de Rome ou
+ * Saint-Paul-de-Vence pour une ville qui est à La Réunion. Les deux sources sont interrogées en parallèle
  * et indépendamment : si l'une échoue, l'autre fait le travail.
  */
-// Communes dont le nom seul mène ailleurs sur Wikipédia. « Saint-Paul »
-// est une page d'homonymie : la recherche ramenait Paul de Tarse, la
-// basilique de Rome ou Saint-Paul-de-Vence pour une ville qui est à La
-// Réunion. Clé : le place_id Google de la ville.
-const TITRES_WIKIPEDIA: Record<string, string> = {
-  'ChIJZxI5LTF-thIRsDhrFiGIBwQ': 'Saint-Paul (La Réunion)',
-};
-
 async function buildDossier(
   city: string,
   exclure: string[],
   axe: Axe,
-  cityPlaceId: string | null = null,
+  commune: Commune | null = null,
   steriles: string[] = []
 ): Promise<SourceDoc[]> {
   // Mérimée ne décrit que des immeubles protégés : hors de l'axe patrimoine,
   // ses notices n'apportent rien et occupent 12 000 caractères du dossier. On
   // ne l'interroge pas, et on économise l'appel.
   const [wiki, merimee] = await Promise.allSettled([
-    fetchWikipediaDocs(city, exclure, axe, cityPlaceId ? TITRES_WIKIPEDIA[cityPlaceId] : undefined, steriles),
-    axe === 'patrimoine' ? fetchPatrimoineDocs(city, [...exclure, ...steriles]) : Promise.resolve([]),
+    fetchWikipediaDocs(
+      city,
+      exclure,
+      axe,
+      commune?.titreWikipedia ?? undefined,
+      steriles,
+      commune?.homonyme ? commune.territoire : undefined
+    ),
+    axe === 'patrimoine' ? fetchPatrimoineDocs(city, [...exclure, ...steriles], undefined, commune?.insee) : Promise.resolve([]),
   ]);
 
   if (wiki.status === 'rejected') console.error('Wikipédia', wiki.reason);
@@ -321,7 +324,7 @@ ${dossier(docs)}
 
 ${sujetImpose(sujet)}
 
-Écris une anecdote d'histoire locale sur ${city}, uniquement à partir du dossier ci-dessus. Réponds en json.`;
+Écris une anecdote d'histoire locale sur ${city}, uniquement à partir du dossier ci-dessus. Le code postal et le département désignent la commune : d'autres portent le même nom. N'écris pas le code postal dans le texte. Si le dossier parle d'une autre commune, renvoie trouve = false. Réponds en json.`;
 }
 
 function verificationPrompt(city: string, redaction: Redaction, docs: SourceDoc[]): string {
@@ -716,10 +719,11 @@ async function redigerSujet(apiKey: string, supabase: Db, s: Sujet): Promise<Bil
   };
 
   try {
+    const commune = await communeDe(s.city, s.city_place_id, lecturesBase(supabase, GOOGLE_KEY));
     const redaction = await chatJSON<Redaction>({
       apiKey,
       system: redactionSystem(axe),
-      user: redactionPrompt(s.city, docs, { ...s, faits: s.faits ?? [] }),
+      user: redactionPrompt(commune?.etiquette ?? s.city, docs, { ...s, faits: s.faits ?? [] }),
       temperature: 0.5,
       maxTokens: 3000,
       etape: 'redaction',
@@ -836,6 +840,13 @@ async function consignesImage(apiKey: string, supabase: Db, limite: number) {
     monument: string | null;
   }[];
 
+  const { data: lieux, error: erreurLieux } = await supabase
+    .from('anecdotes')
+    .select('id, city_place_id')
+    .in('id', lignes.map((a) => a.id));
+  if (erreurLieux) return { status: 500, body: { error: erreurLieux.message } };
+  const placeIds = new Map((lieux ?? []).map((l) => [l.id as string, l.city_place_id as string | null]));
+
   // Trois échecs et l'anecdote n'est plus reprise : elle reste sans image.
   const echec = async (a: { id: string; title: string }, motif: string) => {
     await supabase.rpc('noter_echec_consigne_image', { p_anecdote: a.id, p_erreur: motif.slice(0, 500) });
@@ -848,16 +859,18 @@ async function consignesImage(apiKey: string, supabase: Db, limite: number) {
     const resultats = await Promise.all(
       tranche.map(async (a) => {
         try {
+          const commune = await communeDe(a.city, placeIds.get(a.id) ?? null, lecturesBase(supabase, GOOGLE_KEY));
+          const ville = commune?.etiquette ?? a.city;
           const reponse = await chatJSON<ReponseConsigne>({
             apiKey,
             system: CONSIGNE_SYSTEM,
-            user: consignePrompt(a),
+            user: consignePrompt({ ...a, city: ville }),
             temperature: 0.2,
             maxTokens: 600,
             etape: 'consigne_image',
             ville: a.city,
           });
-          const c = normaliserConsigne(reponse, a);
+          const c = normaliserConsigne(reponse, { ...a, city: ville });
           if (!c) return echec(a, 'Réponse inexploitable.');
           const { error: e } = await supabase.from('consignes_image').upsert({
             anecdote_id: a.id,
@@ -1386,10 +1399,14 @@ async function planifier(
   // coûte plus un plan : le 9 octobre, Saint-Paul et Saint-Chamond ont
   // dépensé deux de leurs trois plans sur un patrimoine vide. On essaie les
   // axes suivants dans le même plan.
+  //
+  // Une commune homonyme qu'on ne sait pas situer arrête le plan ici.
+  const commune = await communeDe(lot.city, lot.city_place_id, lecturesBase(supabase, GOOGLE_KEY));
+  const nomComplet = commune?.etiquette ?? lot.city;
   const vides: string[] = [];
   let docs: SourceDoc[] = [];
   for (const essai of ordreAxes(axe)) {
-    docs = await buildDossier(lot.city, articlesExploites, essai, lot.city_place_id, steriles);
+    docs = await buildDossier(lot.city, articlesExploites, essai, commune, steriles);
     if (docs.length > 0) {
       axe = essai;
       break;
@@ -1407,7 +1424,7 @@ async function planifier(
   const plan = await chatJSON<{ sujets?: unknown }>({
     apiKey,
     system: PLAN_SYSTEM,
-    user: planPrompt(lot.city, dossierPlan(docs), Math.min(combien + 4, 14), existantes),
+    user: planPrompt(nomComplet, dossierPlan(docs), Math.min(combien + 4, 14), existantes),
     temperature: 0.3,
     maxTokens: 4000,
     etape: 'plan',
@@ -1423,7 +1440,7 @@ async function planifier(
       const reponse = await chatJSON<unknown>({
         apiKey,
         system: DOUBLONS_PLAN_SYSTEM,
-        user: doublonsPlanPrompt(lot.city, retenus, existantes),
+        user: doublonsPlanPrompt(nomComplet, retenus, existantes),
         temperature: 0,
         maxTokens: 800,
         etape: 'doublons',

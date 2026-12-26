@@ -5,6 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { fichierCorrespond } from './commons.ts';
 import { proposerImage, type ContexteImage } from './recherche.ts';
 
 const PAGE = 'https://commons.wikimedia.org/wiki/File:';
@@ -558,3 +559,53 @@ function recherches(appels: string[]): string[] {
     .filter((a) => a.includes('wbsearchentities'))
     .map((a) => new URL(a.slice(a.indexOf('http'))).searchParams.get('search') ?? '');
 }
+
+test('ville homonyme : le monument d’une autre commune du même nom est écarté', async () => {
+  const eglise = (id: string, parent: string, image: string) => ({
+    id,
+    labels: { fr: { value: 'Église Saint-Paul' } },
+    claims: {
+      P131: [{ rank: 'normal', mainsnak: { datavalue: { value: { id: parent } } } }],
+      P18: [{ rank: 'normal', mainsnak: { datavalue: { value: image } } }],
+    },
+  });
+  const { fetchImpl, appels } = simulacre({
+    recherches: [
+      {
+        quand: () => true,
+        search: [
+          { id: 'Q10', label: 'Église Saint-Paul' },
+          { id: 'Q11', label: 'Église Saint-Paul' },
+        ],
+      },
+    ],
+    entites: {
+      Q10: eglise('Q10', 'Q33', 'Gironde.jpg'),
+      Q11: eglise('Q11', 'Q974', 'Reunion.jpg'),
+      Q33: ville('Q33', 'Saint-Paul', 45.15, -0.59),
+      Q974: ville('Q974', 'Saint-Paul', -21.03, 55.34),
+    },
+    fichiers: { 'Reunion.jpg': { nom: 'Reunion.jpg' } },
+  });
+  const image = await proposerImage(
+    {
+      ville: 'Saint-Paul',
+      commune: {
+        insee: '97415', nom: 'Saint-Paul', territoire: 'La Réunion', homonyme: true, codesPostaux: ['97460'],
+        titreWikipedia: 'Saint-Paul (La Réunion)', qid: 'Q974', etiquette: 'Saint-Paul (97460, La Réunion)',
+      },
+      titre: 'Le clocher',
+      monument: 'eglise-saint-paul',
+      libelle: 'Église Saint-Paul',
+    },
+    fetchImpl
+  );
+  assert.match(image?.url_source ?? '', /Reunion\.jpg/);
+  assert.ok(!recherches(appels).includes('Saint-Paul'), 'la ville ne se cherche plus par son nom');
+});
+
+test('ville homonyme : un fichier Commons doit nommer le département ou l’île', () => {
+  const titre = 'File:Mairie du Port.jpg';
+  assert.equal(fichierCorrespond(titre, 'Mairie, Le Port, Ariège', 'Mairie', 'Le Port', 'La Réunion'), false);
+  assert.equal(fichierCorrespond(titre, 'Mairie, Le Port, Réunion Island', 'Mairie', 'Le Port', 'La Réunion'), true);
+});
