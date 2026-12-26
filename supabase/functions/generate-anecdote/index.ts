@@ -6,8 +6,9 @@
 // par simple comparaison de chaînes — pas par jugement d'un modèle.
 //
 //   1. ancrage      — Wikipédia (article de la ville, son histoire, ses
-//                     monuments liés) et base Mérimée (notices des monuments
-//                     protégés, ministère de la Culture) ;
+//                     monuments liés) et trois bases du ministère de la
+//                     Culture : Mérimée (bâtiments), Palissy (objets),
+//                     Muséofile (musées) ;
 //   2. rédaction    — anecdote + citations verbatim tirées de ces articles ;
 //   3. contrôle     — les citations existent-elles dans la source ? les
 //                     millésimes du texte figurent-ils dans la source ?
@@ -53,8 +54,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@^2';
 import { chatJSON, compterAvec, DEEPSEEK_MODEL } from './deepseek.ts';
 import { type Axe, fetchExtract, fetchWikipediaDocs, lireAxe, ordreAxes } from './wikipedia.ts';
-import { fetchPatrimoineDocs } from './patrimoine.ts';
-import type { SourceDoc } from './sources.ts';
+import { departementInsee, fetchNoticesPop, relireNoticesMerimee } from './patrimoine.ts';
+import { sansTitreDouble, type SourceDoc } from './sources.ts';
 import { controler, normalize } from './verification.ts';
 import { controlerRedaction, couperAuFormat, MAX_CORPS_CHARS, MAX_MOTS, MIN_MOTS, neutraliserAffects, type Qualite } from './qualite.ts';
 import { articleDejaTraite, articlesSpecifiques, type Existante } from './doublons.ts';
@@ -102,9 +103,13 @@ const MAX_BODY_CHARS = MAX_CORPS_CHARS;
 const MAX_ACCROCHE_CHARS = 180;
 
 // Enveloppes de dossier, par origine : sans réservation, Wikipédia remplirait
-// tout et les notices Mérimée n'atteindraient jamais le modèle.
-const MAX_CHARS_WIKIPEDIA = 70000;
-const MAX_CHARS_MERIMEE = 12000;
+// tout et les notices du ministère n'atteindraient jamais le modèle.
+const ENVELOPPES: Record<SourceDoc['origine'], number> = {
+  wikipedia: 70000,
+  merimee: 20000,
+  palissy: 8000,
+  museo: 6000,
+};
 
 /** Tronque une liste de documents à un budget global de caractères. */
 function budget(docs: SourceDoc[], max: number): SourceDoc[] {
@@ -122,8 +127,10 @@ function budget(docs: SourceDoc[], max: number): SourceDoc[] {
 /**
  * Le dossier soumis au modèle. La commune donne le titre exact de l'article :
  * « Saint-Paul » seul ramenait Paul de Tarse, la basilique de Rome ou
- * Saint-Paul-de-Vence pour une ville qui est à La Réunion. Les deux sources sont interrogées en parallèle
- * et indépendamment : si l'une échoue, l'autre fait le travail.
+ * Saint-Paul-de-Vence pour une ville qui est à La Réunion. Elle donne aussi le
+ * département, qui écarte les notices des homonymes. Les sources sont
+ * interrogées en parallèle et indépendamment : si l'une échoue, l'autre fait
+ * le travail.
  */
 async function buildDossier(
   city: string,
@@ -132,10 +139,10 @@ async function buildDossier(
   commune: Commune | null = null,
   steriles: string[] = []
 ): Promise<SourceDoc[]> {
-  // Mérimée ne décrit que des immeubles protégés : hors de l'axe patrimoine,
-  // ses notices n'apportent rien et occupent 12 000 caractères du dossier. On
-  // ne l'interroge pas, et on économise l'appel.
-  const [wiki, merimee] = await Promise.allSettled([
+  // Les bases du ministère ne décrivent que des bâtiments, des objets et des
+  // musées : hors de l'axe patrimoine, leurs notices n'apportent rien et
+  // occupent le dossier. On ne les interroge pas, et on économise les appels.
+  const [wiki, pop] = await Promise.allSettled([
     fetchWikipediaDocs(
       city,
       exclure,
@@ -144,21 +151,26 @@ async function buildDossier(
       steriles,
       commune?.homonyme ? commune.territoire : undefined
     ),
-    axe === 'patrimoine' ? fetchPatrimoineDocs(city, [...exclure, ...steriles], undefined, commune?.insee) : Promise.resolve([]),
+    axe === 'patrimoine'
+      ? fetchNoticesPop(city, commune ? departementInsee(commune.insee) : null, [...exclure, ...steriles])
+      : Promise.resolve([]),
   ]);
 
   if (wiki.status === 'rejected') console.error('Wikipédia', wiki.reason);
-  if (merimee.status === 'rejected') console.error('Mérimée', merimee.reason);
+  if (pop.status === 'rejected') console.error('POP', pop.reason);
 
   // Un document trop court pour porter un récit ne sert qu'à payer des jetons :
   // le plan l'écarte de toute façon (« trop peu pour un récit »). Le 10
   // octobre, quatre notices de Saint-Jean-de-Luz de 418 à 964 caractères
-  // revenaient ainsi à chaque plan.
+  // revenaient ainsi à chaque plan. Filtré aussi après l'enveloppe : elle coupe
+  // le dernier document, qui passerait sinon pour lu et stérile.
   const portent = (d: SourceDoc) => d.extract.length >= MIN_CHARS_ARTICLE_SUJET;
-  return [
-    ...budget((wiki.status === 'fulfilled' ? wiki.value : []).filter(portent), MAX_CHARS_WIKIPEDIA),
-    ...budget((merimee.status === 'fulfilled' ? merimee.value : []).filter(portent), MAX_CHARS_MERIMEE),
-  ];
+  const lus = sansTitreDouble(
+    [wiki, pop].flatMap((r) => (r.status === 'fulfilled' ? r.value : [])).filter(portent)
+  );
+  return Object.entries(ENVELOPPES).flatMap(([origine, max]) =>
+    budget(lus.filter((d) => d.origine === origine), max).filter(portent)
+  );
 }
 
 // ---------------------------------------------------------------- passe 1
@@ -992,7 +1004,11 @@ async function dossierDe(supabase: Db, b: Brouillon): Promise<SourceDoc[]> {
 
   const [wikiDocs, merimeeDocs] = await Promise.all([
     Promise.allSettled(wiki.map((s) => fetchExtract(s.titre!))),
-    merimee.length > 0 ? fetchPatrimoineDocs(b.city, [], Infinity) : Promise.resolve([]),
+    merimee.length > 0
+      ? communeDe(b.city, b.city_place_id, lecturesBase(supabase, GOOGLE_KEY)).then((c) =>
+          relireNoticesMerimee(b.city, c ? departementInsee(c.insee) : null)
+        )
+      : Promise.resolve([]),
   ]);
 
   const docs: SourceDoc[] = [];
