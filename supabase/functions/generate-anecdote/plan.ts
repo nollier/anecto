@@ -190,7 +190,7 @@ Règles :
 - Chaque sujet repose sur UN SEUL document du dossier. Donne son numéro dans "document" (le nombre qui suit « === DOCUMENT ») et son titre dans "article".
 - L'article doit contenir lui-même, sur ce sujet, au moins trois faits précis (dates, noms, chiffres) : sans eux, pas de récit possible. Liste-les dans "faits", en quelques mots chacun, tels que l'article les donne.
 - "citation" : une phrase de l'article, recopiée caractère pour caractère, qui établit le cœur du sujet. Elle est comparée automatiquement à l'article : une phrase approximative fait écarter le sujet.
-- Le sujet doit se passer dans la ville demandée ou s'y rattacher directement.
+- Le sujet doit se passer dans la ville demandée ou s'y rattacher directement. Le code postal et le département qui suivent son nom disent de quelle commune il s'agit : écarte tout ce qui concerne une autre commune du même nom.
 - Deux sujets ne portent jamais sur le même objet. Un article de monument ou de personne ne donne qu'un sujet ; l'article général de la ville ou de son histoire peut en donner plusieurs, sur des objets différents.
 - N'en propose aucun qui reprenne l'objet d'une anecdote déjà écrite, même sous un autre angle.
 - Moins de sujets solides vaut mieux que davantage de sujets maigres. Si le dossier n'en offre aucun, renvoie une liste vide.

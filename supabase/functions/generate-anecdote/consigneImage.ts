@@ -57,10 +57,10 @@ Exemple : pour « Les momies de Saint-Michel », le sujet visuel est « les momi
 Si l'anecdote parle d'un objet, d'une personne, d'un événement ou d'un document, c'est lui qu'il faut montrer. Le lieu ne compte que s'il est lui-même le sujet.
 
 Règles :
-- sujet_visuel : une phrase concrète qui décrit ce que l'image doit montrer, avec le nom exact du lieu et de la ville.
+- sujet_visuel : une phrase concrète qui décrit ce que l'image doit montrer, avec le nom exact du lieu, de la ville et de son département ou de son île.
 - types_acceptes : les types d'image qui conviennent, parmi photo_actuelle, photo_ancienne, carte_postale, gravure, peinture, plan, document. Pour un sujet disparu ou ancien, privilégie les documents d'époque.
 - a_eviter : deux à quatre images trompeuses qu'on risque de trouver à la place (le clocher seul, un homonyme dans une autre ville, un hôtel ou une station qui porte le même nom…).
-- recherches : deux à quatre requêtes courtes pour Wikimedia Commons, au moins une en français et une en anglais, avec le nom de la ville.
+- recherches : deux à quatre requêtes courtes pour Wikimedia Commons, au moins une en français et une en anglais, avec le nom de la ville. Si la ville a pu être confondue avec une autre du même nom, ajoute le département ou l'île (« Saint-Paul La Réunion »). Jamais le code postal : Commons ne le connaît pas.
 - N'invente jamais de nom de fichier ni d'URL : tu ne vois pas Commons.
 
 Réponds uniquement par un objet json de cette forme :
