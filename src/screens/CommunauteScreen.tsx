@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
 import {
   Campagne,
@@ -33,6 +34,7 @@ import { notifierErreurSession, planifierAvisMagasin } from '../lib/avisMagasin'
  */
 export default function CommunauteScreen() {
   const navigation = useNavigation<any>();
+  const insets = useSafeAreaInsets();
   const [chargement, setChargement] = useState(true);
   const [rafraichit, setRafraichit] = useState(false);
   const [campagne, setCampagne] = useState<Campagne | null>(null);
@@ -106,14 +108,14 @@ export default function CommunauteScreen() {
   return (
     <ScrollView
       style={styles.container}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + 20 }]}
       refreshControl={
         <RefreshControl refreshing={rafraichit} onRefresh={() => { setRafraichit(true); charger(); }} />
       }
     >
       {!campagne && (
         <View style={styles.entete}>
-          <Text style={styles.titre}>Faites le prochain Anecto</Text>
+          <Text style={styles.titre} accessibilityRole="header">Faites le prochain Anecto</Text>
           <Text style={styles.intro}>
             Tous les 14 jours, un vote pour choisir la prochaine fonctionnalité. Le prochain arrive
             bientôt : tu seras prévenu.
@@ -124,7 +126,7 @@ export default function CommunauteScreen() {
       {campagne && (
         <View style={styles.entete}>
           <Text style={styles.surtitre}>{periode(campagne)}</Text>
-          <Text style={styles.titre}>
+          <Text style={styles.titre} accessibilityRole="header">
             {!campagne.ouverte
               ? 'Le vote est terminé'
               : afficherVote
@@ -162,12 +164,12 @@ export default function CommunauteScreen() {
                 style={[styles.option, choisie && styles.optionChoisie]}
                 activeOpacity={0.8}
               >
-                <View style={[styles.radio, choisie && styles.radioChoisi]}>
-                  {choisie && <View style={styles.radioPoint} />}
-                </View>
                 <View style={styles.optionTextes}>
                   <Text style={styles.optionLibelle}>{o.libelle}</Text>
                   {!!o.description && <Text style={styles.optionDescription}>{o.description}</Text>}
+                </View>
+                <View style={[styles.rond, choisie && styles.rondActif]}>
+                  {choisie && <Ionicons name="checkmark" size={16} color="#fff" />}
                 </View>
               </TouchableOpacity>
             );
@@ -263,12 +265,12 @@ export default function CommunauteScreen() {
         onPress={() => navigation.navigate('Idee')}
         accessibilityRole="button"
       >
-        <Ionicons name="add" size={22} color="#b3402f" />
+        <Ionicons name="bulb-outline" size={23} color="#b3402f" />
         <View style={styles.optionTextes}>
           <Text style={styles.autreTitre}>Autre chose ? Propose ton idée</Text>
           <Text style={styles.autreTexte}>Les meilleures passent au vote suivant</Text>
         </View>
-        <Ionicons name="chevron-forward" size={18} color="#999" />
+        <Ionicons name="chevron-forward" size={18} color="#6a605b" />
       </TouchableOpacity>
 
       <View style={styles.livrees}>
@@ -289,102 +291,112 @@ export default function CommunauteScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff' },
-  content: { padding: 24, paddingTop: 60, paddingBottom: 40, gap: 16 },
-  centre: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#fff' },
+  container: { flex: 1, backgroundColor: '#faf6f1' },
+  content: { paddingHorizontal: 20, paddingBottom: 40, gap: 16 },
+  centre: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#faf6f1' },
   entete: { gap: 6 },
-  surtitre: { fontSize: 13, fontWeight: '600', color: '#6b6b6b' },
-  titre: { fontSize: 26, lineHeight: 32, fontWeight: '700', color: '#1a1a1a' },
-  intro: { fontSize: 15, lineHeight: 21, color: '#444' },
+  surtitre: { fontSize: 14, lineHeight: 19, fontWeight: '700', color: '#b3402f' },
+  titre: { fontSize: 28, lineHeight: 34, fontWeight: '800', letterSpacing: -0.4, color: '#1a1a1a' },
+  intro: { fontSize: 16, lineHeight: 23, color: '#6a605b' },
   pastille: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     alignSelf: 'flex-start',
-    paddingVertical: 7,
+    minHeight: 32,
+    paddingVertical: 6,
     paddingHorizontal: 12,
-    borderRadius: 8,
+    borderRadius: 16,
     backgroundColor: '#fbeeeb',
   },
-  pastilleTexte: { fontSize: 13, fontWeight: '600', color: '#b3402f' },
+  pastilleTexte: { fontSize: 13, lineHeight: 18, fontWeight: '700', color: '#b3402f' },
   options: { gap: 10 },
-  question: { fontSize: 17, fontWeight: '700', color: '#1a1a1a', marginBottom: 2 },
+  question: { fontSize: 19, lineHeight: 25, fontWeight: '800', color: '#1a1a1a', marginBottom: 2 },
   option: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#e2ddd8',
-    borderRadius: 12,
+    gap: 12,
+    minHeight: 60,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderWidth: 1.5,
+    borderColor: '#e6e1db',
+    borderRadius: 14,
+    backgroundColor: '#fff',
   },
-  optionChoisie: { borderWidth: 2, borderColor: '#b3402f', backgroundColor: '#fdf7f5', padding: 15 },
-  radio: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderColor: '#b5aca4',
+  optionChoisie: { borderColor: '#b3402f', backgroundColor: '#fbeeeb' },
+  rond: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#b9b2ab',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  radioChoisi: { borderColor: '#b3402f' },
-  radioPoint: { width: 11, height: 11, borderRadius: 6, backgroundColor: '#b3402f' },
-  optionTextes: { flex: 1, gap: 3 },
-  optionLibelle: { fontSize: 16, fontWeight: '600', color: '#1a1a1a' },
-  optionDescription: { fontSize: 13, lineHeight: 18, color: '#555' },
-  gagnant: { padding: 16, borderRadius: 12, backgroundColor: '#fbeeeb', gap: 4 },
-  gagnantSurtitre: { fontSize: 13, fontWeight: '600', color: '#b3402f' },
-  gagnantTexte: { fontSize: 18, fontWeight: '700', color: '#1a1a1a' },
-  resultats: { padding: 18, borderRadius: 12, backgroundColor: '#faf6f2', gap: 14 },
-  resultat: { gap: 6 },
-  resultatLigne: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-  resultatLibelle: { flex: 1, fontSize: 15, fontWeight: '600', color: '#1a1a1a' },
-  resultatPct: { fontSize: 17, fontWeight: '700', color: '#444' },
+  rondActif: { borderColor: '#b3402f', backgroundColor: '#b3402f' },
+  optionTextes: { flex: 1, minWidth: 0, gap: 2 },
+  optionLibelle: { fontSize: 16, lineHeight: 22, fontWeight: '700', color: '#1a1a1a' },
+  optionDescription: { fontSize: 14, lineHeight: 20, color: '#6a605b' },
+  gagnant: { paddingVertical: 16, paddingHorizontal: 18, borderRadius: 16, backgroundColor: '#241a18', gap: 2 },
+  gagnantSurtitre: { fontSize: 14, lineHeight: 20, color: '#ecd6cd' },
+  gagnantTexte: { fontSize: 20, lineHeight: 26, fontWeight: '800', color: '#fff' },
+  resultats: {
+    padding: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e6e1db',
+    backgroundColor: '#fff',
+    gap: 18,
+  },
+  resultat: { gap: 7 },
+  resultatLigne: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
+  resultatLibelle: { flex: 1, fontSize: 16, lineHeight: 22, fontWeight: '700', color: '#1a1a1a' },
+  resultatPct: { fontSize: 18, lineHeight: 24, fontWeight: '800', color: '#6a605b' },
   accent: { color: '#b3402f' },
-  barre: { height: 10, borderRadius: 5, backgroundColor: '#ece5de', overflow: 'hidden' },
-  barrePleine: { height: 10, borderRadius: 5, backgroundColor: '#7a706a' },
+  barre: { height: 10, borderRadius: 5, backgroundColor: '#f0ebe5', overflow: 'hidden' },
+  barrePleine: { height: 10, borderRadius: 5, backgroundColor: '#8a7f78' },
   barreMienne: { backgroundColor: '#b3402f' },
   monChoix: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  monChoixTexte: { fontSize: 12, fontWeight: '600', color: '#b3402f' },
-  note: { fontSize: 12, lineHeight: 17, color: '#6b6b6b' },
-  erreur: { fontSize: 14, color: '#b3402f' },
+  monChoixTexte: { fontSize: 13, lineHeight: 18, fontWeight: '700', color: '#b3402f' },
+  note: { fontSize: 14, lineHeight: 20, color: '#6a605b' },
+  erreur: { fontSize: 14, lineHeight: 20, fontWeight: '600', color: '#b3402f' },
   bouton: {
-    minHeight: 50,
-    borderRadius: 10,
-    backgroundColor: '#222',
+    minHeight: 53,
+    borderRadius: 14,
+    backgroundColor: '#b3402f',
     alignItems: 'center',
     justifyContent: 'center',
   },
   boutonInactif: { opacity: 0.4 },
-  boutonTexte: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  sousBouton: { fontSize: 12, color: '#6b6b6b', textAlign: 'center', marginTop: -8 },
-  lienCentre: { alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 16 },
-  lienCentreTexte: { fontSize: 14, fontWeight: '600', color: '#666' },
+  boutonTexte: { color: '#fff', fontSize: 16, lineHeight: 21, fontWeight: '700' },
+  sousBouton: { fontSize: 13, lineHeight: 18, color: '#6a605b', textAlign: 'center', marginTop: -6 },
+  lienCentre: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 16 },
+  lienCentreTexte: { fontSize: 15, lineHeight: 21, fontWeight: '700', color: '#b3402f' },
   boutonSecondaire: {
-    minHeight: 46,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#222',
+    minHeight: 50,
+    borderRadius: 14,
+    backgroundColor: '#fbeeeb',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  boutonSecondaireTexte: { color: '#222', fontSize: 15, fontWeight: '600' },
+  boutonSecondaireTexte: { color: '#b3402f', fontSize: 16, lineHeight: 21, fontWeight: '700' },
   autre: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingVertical: 14,
+    gap: 13,
+    minHeight: 60,
+    paddingVertical: 12,
     paddingHorizontal: 16,
     borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#c9c2bb',
-    borderRadius: 12,
+    borderColor: '#e6e1db',
+    borderRadius: 16,
+    backgroundColor: '#fff',
   },
-  autreTitre: { fontSize: 15, fontWeight: '600', color: '#1a1a1a' },
-  autreTexte: { fontSize: 12, color: '#6b6b6b' },
-  livrees: { gap: 8, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#eee' },
-  livreesTitre: { fontSize: 13, fontWeight: '700', color: '#6b6b6b' },
-  livree: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  livreesTexte: { flexShrink: 1, fontSize: 14, lineHeight: 20, color: '#555' },
+  autreTitre: { fontSize: 16, lineHeight: 21, fontWeight: '700', color: '#1a1a1a' },
+  autreTexte: { fontSize: 13, lineHeight: 18, color: '#6a605b' },
+  livrees: { gap: 10, marginTop: 12 },
+  livreesTitre: { fontSize: 19, lineHeight: 25, fontWeight: '800', color: '#1a1a1a' },
+  livree: { flexDirection: 'row', alignItems: 'flex-start', gap: 9 },
+  livreesTexte: { flexShrink: 1, fontSize: 15, lineHeight: 21, color: '#6a605b' },
 });

@@ -2,17 +2,17 @@
 -- Rôles Supabase, tables lues par les fonctions SQL, et un net.http_post
 -- factice qui enregistre l'appel au lieu de l'envoyer.
 
+-- Les rôles sont communs à toutes les bases : un autre test peut les créer au
+-- même instant.
 do $roles$
+declare v_role text;
 begin
-  if not exists (select 1 from pg_roles where rolname = 'anon') then
-    create role anon nologin;
-  end if;
-  if not exists (select 1 from pg_roles where rolname = 'authenticated') then
-    create role authenticated nologin;
-  end if;
-  if not exists (select 1 from pg_roles where rolname = 'service_role') then
-    create role service_role nologin;
-  end if;
+  foreach v_role in array array['anon', 'authenticated', 'service_role'] loop
+    begin
+      execute format('create role %I nologin', v_role);
+    exception when duplicate_object or unique_violation then null;
+    end;
+  end loop;
 end
 $roles$;
 

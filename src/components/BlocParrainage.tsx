@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, Alert } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { supabase } from '../lib/supabase';
 import { MesParrainages, mesParrainages, saisirCodeParrainage } from '../lib/parrainage';
@@ -66,9 +67,9 @@ export default function BlocParrainage() {
   }
 
   return (
-    <View>
-      <Text style={styles.label}>Faire découvrir Anecto</Text>
-      <TouchableOpacity style={styles.bouton} onPress={partagerInvitation}>
+    <View style={styles.bloc}>
+      <TouchableOpacity style={styles.bouton} accessibilityRole="button" onPress={partagerInvitation}>
+        <Ionicons name="paper-plane-outline" size={18} color="#b3402f" />
         <Text style={styles.boutonTexte}>Inviter un proche</Text>
       </TouchableOpacity>
 
@@ -90,6 +91,7 @@ export default function BlocParrainage() {
               value={code}
               onChangeText={(t) => setCode(t.toUpperCase())}
               placeholder="K7MQ2P"
+              placeholderTextColor="#6a605b"
               autoCapitalize="characters"
               autoCorrect={false}
               maxLength={6}
@@ -111,31 +113,38 @@ export default function BlocParrainage() {
 }
 
 const styles = StyleSheet.create({
-  label: { fontSize: 14, fontWeight: '600', marginTop: 24, marginBottom: 8, color: '#333' },
+  bloc: { paddingVertical: 12 },
   bouton: {
-    borderRadius: 10,
-    padding: 14,
+    flexDirection: 'row',
+    justifyContent: 'center',
     alignItems: 'center',
+    gap: 9,
+    minHeight: 50,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     backgroundColor: '#fbeeeb',
   },
-  boutonTexte: { fontSize: 15, fontWeight: '600', color: '#b3402f' },
-  bilan: { fontSize: 13, color: '#666', marginTop: 10, textAlign: 'center' },
-  code: { fontSize: 13, color: '#888', marginTop: 4, textAlign: 'center' },
+  boutonTexte: { fontSize: 16, lineHeight: 21, fontWeight: '700', color: '#b3402f' },
+  bilan: { fontSize: 14, lineHeight: 20, color: '#6a605b', marginTop: 12 },
+  code: { fontSize: 14, lineHeight: 20, color: '#6a605b', marginTop: 2 },
   codeFort: { color: '#1a1a1a', fontWeight: '700', letterSpacing: 1 },
   saisie: { marginTop: 16 },
-  aide: { fontSize: 13, color: '#666', marginBottom: 8 },
+  aide: { fontSize: 14, lineHeight: 20, color: '#6a605b', marginBottom: 8 },
   rangee: { flexDirection: 'row', gap: 8 },
   champ: {
     flex: 1,
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 10,
+    minWidth: 0,
+    borderWidth: 1.5,
+    borderColor: '#e6e1db',
+    borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 16,
     letterSpacing: 2,
+    color: '#1a1a1a',
   },
-  valider: { backgroundColor: '#222', borderRadius: 10, paddingHorizontal: 16, justifyContent: 'center' },
-  validerInactif: { backgroundColor: '#bbb' },
-  validerTexte: { color: '#fff', fontSize: 14, fontWeight: '600' },
+  valider: { backgroundColor: '#b3402f', borderRadius: 14, paddingHorizontal: 16, justifyContent: 'center' },
+  validerInactif: { backgroundColor: '#b9b2ab' },
+  validerTexte: { color: '#fff', fontSize: 15, fontWeight: '700' },
 });

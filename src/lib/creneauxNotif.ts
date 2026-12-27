@@ -30,6 +30,28 @@ export function phraseCanaux(push: boolean, email: boolean, heure: string): stri
   return `chaque jour à ${libelleHeure(heure)}, ${canaux}.`;
 }
 
+/** Par où l'histoire de demain arrivera vraiment, accord du téléphone compris. */
+export interface CanauxReels {
+  heure: string | null;
+  push: boolean;
+  email: boolean;
+}
+
+/** La carte « Ton choix, demain à 8 h », et ce qui se passera d'ici là. */
+export function annonceDemain({ heure, push, email }: CanauxReels): { titre: string; note: string } {
+  const titre =
+    heure && (push || email) ? `Ton choix, demain à ${libelleHeure(heure)}` : 'Ton choix pour demain';
+  const note =
+    push && email
+      ? "Elle arrive en notification, et par email si tu ne l'as pas encore lue."
+      : push
+        ? 'Elle arrive en notification.'
+        : email
+          ? "Elle arrive par email, si tu ne l'as pas encore lue."
+          : "Elle t'attend demain sur l'accueil.";
+  return { titre, note };
+}
+
 /**
  * Les créneaux à proposer. L'heure déjà réglée par le lecteur y figure
  * toujours : l'écran ne doit ni la cacher, ni la remplacer sans le dire.

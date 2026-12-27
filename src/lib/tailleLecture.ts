@@ -28,16 +28,28 @@ export const AUTORISER_POLICE_SYSTEME = true;
 export const PADDING_LECTURE = 20;
 
 /**
- * Taille actuelle, avant tout palier.
+ * Taille avant tout palier.
  *
  * Le titre affiché est l'accroche, ou l'étiquette courte quand l'anecdote
- * n'en a pas. 21 pt plutôt que 24 : une accroche tient en deux lignes.
- * L'interligne du corps est large, le récit fait plusieurs paragraphes.
+ * n'en a pas. L'interligne du corps est large, le récit fait plusieurs
+ * paragraphes.
  */
-export const TAILLE_TITRE = 21;
+export const TAILLE_TITRE = 22;
 export const INTERLIGNE_TITRE = 28;
-export const TAILLE_CORPS = 16;
-export const INTERLIGNE_CORPS = 26;
+export const TAILLE_CORPS = 17;
+export const INTERLIGNE_CORPS = 27;
+
+/** Sans photo, un titre court prend la place : il ouvre la page à lui seul. */
+export const TAILLE_TITRE_SEUL = 28;
+export const INTERLIGNE_TITRE_SEUL = 35;
+/** Au-delà, un grand titre occuperait la moitié de l'écran. */
+const LONGUEUR_TITRE_SEUL = 90;
+
+/**
+ * Agrandissement au-delà duquel le corps n'est plus justifié : une ligne ne
+ * contient plus que quelques mots, et la justification y creuse des trous.
+ */
+export const AGRANDISSEMENT_JUSTIFIE_MAX = 1.15;
 
 export const PADDING_HORIZONTAL_BOUTON_QUIZ = 16;
 export const ECART_BOUTONS_QUIZ = 12;
@@ -106,8 +118,26 @@ export function mesureTitre(indice: number): MesureTexte {
   return mesure(TAILLE_TITRE, INTERLIGNE_TITRE, indice);
 }
 
+/** Le titre d'une anecdote sans photo : plus grand s'il est court, jamais plus petit. */
+export function mesureTitreSeul(indice: number, titre: string): MesureTexte {
+  const normal = mesureTitre(indice);
+  if (titre.length > LONGUEUR_TITRE_SEUL || normal.fontSize >= TAILLE_TITRE_SEUL) return normal;
+  return { fontSize: TAILLE_TITRE_SEUL, lineHeight: INTERLIGNE_TITRE_SEUL };
+}
+
 export function mesureCorps(indice: number): MesureTexte {
   return mesure(TAILLE_CORPS, INTERLIGNE_CORPS, indice);
+}
+
+/**
+ * La règle : le corps est justifié, sauf en grande taille, où il s'aligne à
+ * gauche. La taille est celle que voit le lecteur : palier de l'app multiplié
+ * par la police du téléphone. Aux paliers 1 et 2 d'un téléphone réglé
+ * normalement, c'est justifié ; à partir du 3, à gauche.
+ */
+export function alignementCorps(indice: number, facteurSysteme: number): 'justify' | 'left' {
+  const systeme = facteurSysteme > 0 ? facteurSysteme : 1;
+  return facteur(indice) * systeme <= AGRANDISSEMENT_JUSTIFIE_MAX + 1e-6 ? 'justify' : 'left';
 }
 
 /** Ce qui s'affiche en titre : l'accroche, sinon l'étiquette courte. */

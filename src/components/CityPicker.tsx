@@ -12,8 +12,7 @@ import { VilleCouverte } from '../types';
 import DemandeVille from './DemandeVille';
 
 interface Props {
-  value: VilleCouverte | null;
-  onChange: (ville: VilleCouverte | null) => void;
+  onChange: (ville: VilleCouverte) => void;
 }
 
 /**
@@ -24,7 +23,7 @@ interface Props {
  * Le catalogue vient maintenant de la base, et une ville absente ouvre une
  * demande plutôt qu'une impasse.
  */
-export default function CityPicker({ value, onChange }: Props) {
+export default function CityPicker({ onChange }: Props) {
   const [catalogue, setCatalogue] = useState<VilleCouverte[]>([]);
   const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -50,17 +49,6 @@ export default function CityPicker({ value, onChange }: Props) {
   const resultats = useMemo(() => filtrerVilles(catalogue, saisie), [catalogue, saisie]);
   const recherche = saisie.trim();
   const aucunResultat = !chargement && recherche.length > 0 && resultats.length === 0;
-
-  if (value) {
-    return (
-      <View style={styles.selected}>
-        <Text style={styles.selectedName}>{value.ville}</Text>
-        <TouchableOpacity onPress={() => onChange(null)} accessibilityRole="button">
-          <Text style={styles.change}>Changer</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
 
   if (chargement) {
     return (
@@ -88,6 +76,7 @@ export default function CityPicker({ value, onChange }: Props) {
         value={saisie}
         onChangeText={setSaisie}
         placeholder="Cherche ta ville"
+        placeholderTextColor="#6a605b"
         autoCorrect={false}
         autoCapitalize="words"
         clearButtonMode="while-editing"
@@ -119,7 +108,7 @@ export default function CityPicker({ value, onChange }: Props) {
       {aucunResultat && (
         <View style={styles.absente}>
           <Text style={styles.absenteTitre}>
-            Anecto ne couvre pas encore « {recherche} ».
+            Anecto ne couvre pas encore {`«\u00a0${recherche}\u00a0»`}.
           </Text>
           <TouchableOpacity
             style={styles.demanderBtn}
@@ -149,11 +138,18 @@ export default function CityPicker({ value, onChange }: Props) {
 
 const styles = StyleSheet.create({
   chargement: { paddingVertical: 24, alignItems: 'center' },
-  input: { borderWidth: 1, borderColor: '#ddd', borderRadius: 10, padding: 14, fontSize: 16 },
+  input: {
+    borderWidth: 1.5,
+    borderColor: '#e6e1db',
+    borderRadius: 14,
+    padding: 14,
+    fontSize: 16,
+    color: '#1a1a1a',
+  },
   liste: {
     borderWidth: 1,
-    borderColor: '#eee',
-    borderRadius: 10,
+    borderColor: '#e6e1db',
+    borderRadius: 14,
     marginTop: 8,
     overflow: 'hidden',
   },
@@ -161,46 +157,32 @@ const styles = StyleSheet.create({
     paddingVertical: 13,
     paddingHorizontal: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#f2f2f2',
+    borderBottomColor: '#f0ebe5',
   },
-  ligneNom: { fontSize: 15, fontWeight: '600', color: '#1a1a1a' },
-  selected: {
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 10,
-    padding: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  selectedName: { flex: 1, fontSize: 16, fontWeight: '600', color: '#1a1a1a' },
-  change: { fontSize: 14, fontWeight: '600', color: '#007AFF' },
+  ligneNom: { fontSize: 16, lineHeight: 21, fontWeight: '600', color: '#1a1a1a' },
   absente: {
     marginTop: 16,
     padding: 16,
-    borderRadius: 12,
-    backgroundColor: '#faf5f4',
-    borderWidth: 1,
-    borderColor: '#f0dfdb',
+    borderRadius: 14,
+    backgroundColor: '#fbeeeb',
     gap: 12,
   },
   absenteTitre: { fontSize: 15, fontWeight: '600', color: '#1a1a1a' },
-  absenteAide: { fontSize: 13, color: '#8a7a76', lineHeight: 18 },
+  absenteAide: { fontSize: 13, color: '#6a605b', lineHeight: 18 },
   demanderBtn: {
     backgroundColor: '#b3402f',
     paddingVertical: 15,
     paddingHorizontal: 18,
-    borderRadius: 10,
+    borderRadius: 14,
     alignItems: 'center',
   },
   demanderBtnTexte: { color: '#fff', fontSize: 15, fontWeight: '700' },
   erreur: { fontSize: 14, color: '#b3402f', marginBottom: 12 },
   secondaire: {
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 10,
+    borderRadius: 14,
     padding: 14,
     alignItems: 'center',
+    backgroundColor: '#fbeeeb',
   },
-  secondaireTexte: { fontSize: 15, fontWeight: '600', color: '#1a1a1a' },
+  secondaireTexte: { fontSize: 15, fontWeight: '700', color: '#b3402f' },
 });

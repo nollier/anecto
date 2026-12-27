@@ -5,16 +5,14 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Platform,
   Alert,
   ScrollView,
   Linking,
-  Switch,
 } from 'react-native';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import * as Application from 'expo-application';
 import * as Updates from 'expo-updates';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
 import {
   activerNotifications,
@@ -24,22 +22,28 @@ import {
 } from '../lib/notifications';
 import { connuParEnAttente, oublierConnuParEnAttente } from '../lib/connuPar';
 import { deviceTimezone } from '../lib/places';
-import CityPicker from '../components/CityPicker';
 import BlocParrainage from '../components/BlocParrainage';
+import CanalEnvoi from '../components/CanalEnvoi';
+import ChoixHeure from '../components/ChoixHeure';
+import { CarteReglages, LigneReglage, LigneVille } from '../components/Reglages';
 import { POLITIQUE_CONFIDENTIALITE } from '../lib/legal';
 import { repondreVoisines } from '../lib/voisinage';
 import { VilleCouverte } from '../types';
 import { alerteReseau } from '../lib/avisMagasin';
 import { champsVille2 } from '../lib/ville2';
 import { ReglageEnvoi, chargerReglageEnvoi, choisirEmail, choisirPush } from '../lib/reglageEnvoi';
-import { normaliserHeure, phraseCanaux } from '../lib/creneauxNotif';
+import { libelleHeure, normaliserHeure, phraseCanaux } from '../lib/creneauxNotif';
 
 export default function SettingsScreen() {
   const navigation = useNavigation<any>();
+  const insets = useSafeAreaInsets();
+  // Le catalogue ne s'ouvre pas de lui-même avant de savoir s'il y a une ville.
+  const [profilLu, setProfilLu] = useState(false);
   const [city, setCity] = useState<VilleCouverte | null>(null);
   const [ville2, setVille2] = useState<VilleCouverte | null>(null);
   const [legacyCity, setLegacyCity] = useState<string | null>(null);
-  const [notifTime, setNotifTime] = useState(new Date(new Date().setHours(21, 0, 0, 0)));
+  // HH:MM, l'heure choisie ici, enregistrée ou non.
+  const [heure, setHeure] = useState('21:00');
   const [showPicker, setShowPicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const [suppression, setSuppression] = useState(false);
@@ -59,7 +63,9 @@ export default function SettingsScreen() {
   const heureEnBase = useRef<string | null>(null);
 
   useEffect(() => {
-    loadProfile();
+    loadProfile()
+      .catch((err) => console.warn('Profil non lu', err))
+      .finally(() => setProfilLu(true));
   }, []);
 
   // Les notifications se coupent aussi dans les réglages du téléphone : relu
@@ -97,8 +103,7 @@ export default function SettingsScreen() {
         setPermission(etat);
         if (heureEnBase.current && reglage.heure && reglage.heure !== heureEnBase.current) {
           heureEnBase.current = reglage.heure;
-          const [h, m] = reglage.heure.split(':').map(Number);
-          setNotifTime(new Date(new Date().setHours(h, m, 0, 0)));
+          setHeure(reglage.heure);
         }
       })().catch((err) => console.warn('Réglage d\'envoi non relu', err));
       return () => {
@@ -136,10 +141,10 @@ export default function SettingsScreen() {
     // Activé par défaut : seul un « non » explicite le coupe.
     setVoisines(data.villes_voisines ?? true);
 
-    if (data.notification_hour) {
-      const [h, m] = data.notification_hour.split(':').map(Number);
-      setNotifTime(new Date(new Date().setHours(h, m, 0, 0)));
-      heureEnBase.current = normaliserHeure(data.notification_hour);
+    const enBase = normaliserHeure(data.notification_hour);
+    if (enBase) {
+      setHeure(enBase);
+      heureEnBase.current = enBase;
     }
   }
 
@@ -169,8 +174,6 @@ export default function SettingsScreen() {
         parPush === false
           ? null
           : await registerForPushNotificationsAsync({ demander: !premiereConfig });
-      const hh = String(notifTime.getHours()).padStart(2, '0');
-      const mm = String(notifTime.getMinutes()).padStart(2, '0');
 
       // La réponse à « Comment as-tu connu Anecto ? », si elle attendait que
       // le profil existe.
@@ -183,7 +186,7 @@ export default function SettingsScreen() {
         city_place_id: city.place_id,
         ...champsVille2(ville2, city),
         timezone: deviceTimezone(),
-        notification_hour: `${hh}:${mm}:00`,
+        notification_hour: `${heure}:00`,
         // À la création du profil, le choix affiché (activé par défaut) est
         // enregistré avec le reste. Ensuite, l'interrupteur s'enregistre seul.
         ...(premiereConfig ? { villes_voisines: voisines ?? true } : {}),
@@ -194,7 +197,7 @@ export default function SettingsScreen() {
         alerteReseau('Erreur', error.message);
         return;
       }
-      heureEnBase.current = `${hh}:${mm}`;
+      heureEnBase.current = heure;
       if ('connu_par_le' in connuPar) oublierConnuParEnAttente(userData.user.id);
 
       // Après l'enregistrement du profil, et jamais dans le même payload : la
@@ -227,9 +230,9 @@ export default function SettingsScreen() {
         Alert.alert(
           'Ta première anecdote est prête',
           pushToken
-            ? `La voici ! Les suivantes arriveront chaque jour à ${hh}:${mm}, dès demain.`
+            ? `La voici ! Les suivantes arriveront chaque jour à ${libelleHeure(heure)}, dès demain.`
             : reglage.parEmail
-              ? `La voici ! Les suivantes arriveront chaque jour par email à ${hh}:${mm}, dès demain.`
+              ? `La voici ! Les suivantes arriveront chaque jour par email à ${libelleHeure(heure)}, dès demain.`
               : `La voici ! Les suivantes seront prêtes chaque jour dans l'onglet Aujourd'hui.`
         );
         return;
@@ -240,10 +243,10 @@ export default function SettingsScreen() {
       Alert.alert(
         'Enregistré',
         reglage.parEmail !== null
-          ? `Anecdotes de ${villes} : ${phraseCanaux(!!pushToken, reglage.parEmail, `${hh}:${mm}`)}`
+          ? `Anecdotes de ${villes} : ${phraseCanaux(!!pushToken, reglage.parEmail, heure)}`
           : pushToken
-          ? `Anecdotes de ${villes} tous les jours à ${hh}:${mm}.`
-          : `Anecdotes de ${villes} tous les jours à ${hh}:${mm}.\n\nLes notifications ne sont pas disponibles ici (Expo Go, ou projectId EAS manquant) : l'anecdote reste consultable dans l'onglet Aujourd'hui.`
+          ? `Anecdotes de ${villes} tous les jours à ${libelleHeure(heure)}.`
+          : `Anecdotes de ${villes} tous les jours à ${libelleHeure(heure)}.\n\nLes notifications ne sont pas disponibles ici (Expo Go, ou projectId EAS manquant) : l'anecdote reste consultable dans l'onglet Aujourd'hui.`
       );
     } catch (err) {
       alerteReseau('Erreur', err instanceof Error ? err.message : "L'enregistrement a échoué.");
@@ -340,122 +343,119 @@ export default function SettingsScreen() {
     );
   }
 
+  const recoitPush = parPush === true && permission === 'accordee';
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Text style={styles.label}>Ta ville</Text>
-      {legacyCity && !city && (
-        <Text style={styles.hint}>
-          Ta ville était enregistrée en texte libre ({legacyCity}). Resélectionne-la ci-dessous pour
-          la rattacher précisément.
-        </Text>
-      )}
-      <CityPicker value={city} onChange={setCity} />
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + 20 }]}
+      keyboardShouldPersistTaps="handled"
+    >
+      <Text style={styles.titre} accessibilityRole="header">Réglages</Text>
 
-      <Text style={styles.label}>Deuxième ville (facultatif)</Text>
-      <Text style={styles.aide}>
-        Une anecdote de plus chaque jour, d'une autre ville de ton choix : là où tu as grandi, où
-        tu pars en vacances… Elle t'attend sur l'accueil, sous celle de ta ville.
-      </Text>
-      <CityPicker value={ville2} onChange={setVille2} />
-
-      <Text style={styles.label}>
-        {parPush === null ? 'Heure de notification quotidienne' : 'Heure de ton histoire du jour'}
-      </Text>
-      <TouchableOpacity style={styles.timeBtn} onPress={() => setShowPicker(true)}>
-        <Text style={styles.timeBtnText}>
-          {String(notifTime.getHours()).padStart(2, '0')}:{String(notifTime.getMinutes()).padStart(2, '0')}
-        </Text>
-      </TouchableOpacity>
-
-      {showPicker && (
-        <DateTimePicker
-          value={notifTime}
-          mode="time"
-          is24Hour
-          display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-          onChange={(_, selected) => {
-            setShowPicker(Platform.OS === 'ios');
-            if (selected) setNotifTime(selected);
-          }}
+      <CarteReglages titre="Mes villes">
+        <View>
+          <LigneVille
+            nom="Ta ville"
+            ville={city}
+            onChange={setCity}
+            vide={profilLu ? 'À choisir' : '…'}
+            requise={profilLu}
+          />
+          {legacyCity && !city && (
+            <Text style={styles.hint}>
+              Ta ville était enregistrée en texte libre ({legacyCity}). Resélectionne-la ci-dessus
+              pour la rattacher précisément.
+            </Text>
+          )}
+        </View>
+        <LigneVille
+          nom="Deuxième ville"
+          ville={ville2}
+          onChange={setVille2}
+          vide={profilLu ? 'Ajouter' : '…'}
+          aide="Une anecdote de plus chaque jour, d'une autre ville de ton choix : là où tu as grandi, où tu pars en vacances… Elle t'attend sur l'accueil, à côté de celle de ta ville."
+          retirer="Retirer cette ville"
         />
-      )}
-
-      {parPush !== null && parEmail !== null && (
-        <>
-          <Text style={styles.label}>Comment la recevoir</Text>
-          <Text style={styles.aide}>
-            {parEmail || (parPush && permission === 'accordee')
-              ? "L'un, l'autre ou les deux : coupe ce que tu ne veux plus."
-              : "Tout est coupé. Ton histoire t'attend quand même chaque jour sur l'accueil."}
-          </Text>
-          <View style={styles.voisinesLigne}>
-            <View style={styles.canal}>
-              <Text style={styles.canalNom}>Notification</Text>
-              <Text style={styles.canalTexte}>
-                {parPush && permission === 'reglages'
-                  ? 'Coupée dans les réglages de ton téléphone.'
-                  : "Sur ce téléphone, à l'heure choisie."}
-              </Text>
-            </View>
-            <Switch
-              value={parPush && permission === 'accordee'}
-              onValueChange={basculerPush}
-              accessibilityLabel="Histoire du jour par notification"
-            />
-          </View>
-          <View style={[styles.voisinesLigne, styles.canalSuivant]}>
-            <View style={styles.canal}>
-              <Text style={styles.canalNom}>Email</Text>
-              <Text style={styles.canalTexte}>
-                L'histoire complète, à la même heure, si tu ne l'as pas déjà lue.
-              </Text>
-            </View>
-            <Switch
-              value={parEmail}
-              onValueChange={basculerEmail}
-              accessibilityLabel="Histoire du jour par email"
-            />
-          </View>
-        </>
-      )}
-
-      <Text style={styles.label}>Villes voisines</Text>
-      <View style={styles.voisinesLigne}>
-        <Text style={styles.voisinesTexte}>
-          Quand tu as tout lu sur ta ville, recevoir des anecdotes des villes à moins de 30 km.
-          Ta ville reste toujours prioritaire.
-        </Text>
-        <Switch
-          value={voisines === true}
-          onValueChange={basculerVoisines}
-          accessibilityLabel="Anecdotes des villes voisines"
+        <CanalEnvoi
+          canal="voisines"
+          texte="Quand tu as tout lu sur ta ville, recevoir des anecdotes des villes à moins de 30 km. Ta ville reste toujours prioritaire."
+          actif={voisines === true}
+          onChange={basculerVoisines}
         />
-      </View>
+      </CarteReglages>
 
-      <TouchableOpacity style={styles.saveBtn} onPress={saveProfile} disabled={saving}>
+      <CarteReglages titre="Mon histoire du jour">
+        <View>
+          <LigneReglage
+            icone="time-outline"
+            nom="Heure"
+            valeur={libelleHeure(heure)}
+            ouverte={showPicker}
+            onPress={() => setShowPicker((ouvert) => !ouvert)}
+          />
+          {showPicker && (
+            <ChoixHeure heure={heure} onChange={setHeure} onFerme={() => setShowPicker(false)} />
+          )}
+        </View>
+        {parPush !== null && parEmail !== null && (
+          <CanalEnvoi
+            canal="push"
+            texte={
+              parPush && permission === 'reglages'
+                ? 'Coupée dans les réglages de ton téléphone.'
+                : "Sur ce téléphone, à l'heure choisie."
+            }
+            actif={recoitPush}
+            onChange={basculerPush}
+          />
+        )}
+        {parPush !== null && parEmail !== null && (
+          <CanalEnvoi
+            canal="email"
+            texte="L'histoire complète, à la même heure, si tu ne l'as pas encore lue."
+            actif={parEmail}
+            onChange={basculerEmail}
+          />
+        )}
+      </CarteReglages>
+      {parPush !== null && parEmail === false && !recoitPush && (
+        <Text style={styles.note}>
+          Tout est coupé. Ton histoire t'attend quand même chaque jour sur l'accueil.
+        </Text>
+      )}
+
+      {/* La ville et l'heure s'enregistrent ici ; les interrupteurs, sur-le-champ. */}
+      <TouchableOpacity
+        style={styles.saveBtn}
+        accessibilityRole="button"
+        onPress={saveProfile}
+        disabled={saving}
+      >
         <Text style={styles.saveBtnText}>{saving ? 'Enregistrement...' : 'Enregistrer'}</Text>
       </TouchableOpacity>
 
-      <BlocParrainage />
+      <CarteReglages titre="Faire découvrir Anecto">
+        <BlocParrainage />
+      </CarteReglages>
 
-      <Text style={styles.label}>Compte</Text>
-      <TouchableOpacity style={styles.secondaryBtn} onPress={seDeconnecter}>
-        <Text style={styles.secondaryBtnText}>Se déconnecter</Text>
-      </TouchableOpacity>
-      <TouchableOpacity onPress={supprimerCompte} disabled={suppression}>
-        <Text style={styles.dangerText}>
-          {suppression ? 'Suppression…' : 'Supprimer mon compte'}
-        </Text>
-      </TouchableOpacity>
-
-      {/* Google Play exige ce lien dans l'application, et pas seulement dans
-          la fiche du magasin, dès lors qu'on collecte une adresse e-mail. */}
-      <TouchableOpacity
-        onPress={() => Linking.openURL(POLITIQUE_CONFIDENTIALITE)}
-        accessibilityRole="link"
-      >
-        <Text style={styles.lienLegal}>Politique de confidentialité ↗</Text>
-      </TouchableOpacity>
+      <CarteReglages titre="Compte">
+        <LigneReglage icone="log-out-outline" nom="Se déconnecter" onPress={seDeconnecter} />
+        {/* Google Play exige ce lien dans l'application, et pas seulement dans
+            la fiche du magasin, dès lors qu'on collecte une adresse e-mail. */}
+        <LigneReglage
+          icone="shield-checkmark-outline"
+          nom="Politique de confidentialité"
+          role="link"
+          onPress={() => Linking.openURL(POLITIQUE_CONFIDENTIALITE)}
+        />
+        <LigneReglage
+          icone="trash-outline"
+          nom={suppression ? 'Suppression…' : 'Supprimer mon compte'}
+          onPress={supprimerCompte}
+          disabled={suppression}
+        />
+      </CarteReglages>
 
       <Text style={styles.version} selectable>
         {libelleVersion()}
@@ -480,30 +480,12 @@ function libelleVersion(): string {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff' },
-  content: { padding: 20, paddingTop: 60, paddingBottom: 40 },
-  label: { fontSize: 14, fontWeight: '600', marginTop: 24, marginBottom: 8, color: '#333' },
-  aide: { fontSize: 13, color: '#666', marginBottom: 8, lineHeight: 18 },
-  hint: { fontSize: 13, color: '#8a6417', marginBottom: 8, lineHeight: 18 },
-  timeBtn: { borderWidth: 1, borderColor: '#ddd', borderRadius: 10, padding: 14, alignItems: 'center' },
-  timeBtnText: { fontSize: 22, fontWeight: '700' },
-  voisinesLigne: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  voisinesTexte: { flex: 1, fontSize: 14, color: '#555', lineHeight: 20 },
-  canal: { flex: 1 },
-  canalNom: { fontSize: 16, fontWeight: '600', color: '#1a1a1a' },
-  canalTexte: { fontSize: 14, color: '#555', lineHeight: 20, marginTop: 2 },
-  canalSuivant: { marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: '#eee' },
-  saveBtn: { backgroundColor: '#222', padding: 16, borderRadius: 10, alignItems: 'center', marginTop: 40 },
-  saveBtnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  secondaryBtn: {
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 10,
-    padding: 14,
-    alignItems: 'center',
-  },
-  secondaryBtnText: { fontSize: 15, fontWeight: '600', color: '#1a1a1a' },
-  dangerText: { textAlign: 'center', color: '#b3402f', fontSize: 14, marginTop: 20 },
-  lienLegal: { textAlign: 'center', color: '#888', fontSize: 13, marginTop: 28 },
-  version: { textAlign: 'center', color: '#888', fontSize: 12, marginTop: 16 },
+  container: { flex: 1, backgroundColor: '#faf6f1' },
+  content: { paddingHorizontal: 20, paddingBottom: 40 },
+  titre: { fontSize: 28, lineHeight: 34, fontWeight: '800', letterSpacing: -0.4, color: '#1a1a1a' },
+  hint: { fontSize: 14, lineHeight: 20, color: '#8a6417', marginBottom: 14 },
+  note: { fontSize: 14, lineHeight: 20, color: '#6a605b', marginTop: 10 },
+  saveBtn: { backgroundColor: '#b3402f', padding: 16, borderRadius: 14, alignItems: 'center', marginTop: 20 },
+  saveBtnText: { color: '#fff', fontSize: 16, lineHeight: 21, fontWeight: '700' },
+  version: { textAlign: 'center', color: '#6a605b', fontSize: 12, lineHeight: 17, marginTop: 24 },
 });

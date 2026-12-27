@@ -92,16 +92,23 @@ function credit(p: PhotoDuJour): string {
   return `Photo : ${p.auteur.trim()}, ${mention}`;
 }
 
-/** Largeur du texte dans la carte, et hauteur au-delà de laquelle une photo verticale est réduite. */
-const LARGEUR_MAX = 468;
-const HAUTEUR_MAX = 400;
+/** Largeur de la carte, et hauteur au-delà de laquelle une photo verticale est réduite. */
+const LARGEUR_MAX = 520;
+const HAUTEUR_MAX = 440;
 
-function blocPhoto(p: PhotoDuJour | null): string {
-  if (!p) return '';
+/**
+ * La photo en tête, d'un bord à l'autre de la carte. Verticale, elle est
+ * réduite et centrée : recadrer ne marche pas dans toutes les messageries.
+ */
+function blocPhoto(p: PhotoDuJour): string {
   const largeur = Math.round(Math.min(LARGEUR_MAX, (HAUTEUR_MAX * p.largeur) / p.hauteur));
+  return `<img src="${echapper(p.url)}" width="${largeur}" alt="${echapper(p.texte_alternatif)}" style="display:block;width:100%;max-width:${largeur}px;height:auto;margin:0 auto">`;
+}
+
+/** Légende et crédit, en fin de texte, après la source. */
+function blocCredit(p: PhotoDuJour): string {
   const legende = p.legende?.trim();
-  return `<img src="${echapper(p.url)}" width="${largeur}" alt="${echapper(p.texte_alternatif)}" style="display:block;width:100%;max-width:${largeur}px;height:auto;border-radius:10px;margin:0 auto 8px">
-    <div style="font-size:12px;line-height:1.5;color:#777777;margin-bottom:18px">${legende ? `${echapper(legende)}<br>` : ''}<a href="${echapper(p.url_source)}" style="color:#777777">${echapper(credit(p))}</a></div>`;
+  return `<p style="font-size:13px;line-height:1.5;color:#777777;margin:0 0 24px">${legende ? `${echapper(legende)}<br>` : ''}<a href="${echapper(p.url_source)}" style="color:#777777">${echapper(credit(p))}</a></p>`;
 }
 
 export function messageEdition(
@@ -117,7 +124,8 @@ export function messageEdition(
   const source = a.source?.trim();
 
   // Jour de quiz : la question et son bouton d'abord, l'histoire plus bas. Le
-  // sujet et l'aperçu ne doivent pas donner la réponse.
+  // sujet et l'aperçu ne doivent pas donner la réponse, la photo en tête non
+  // plus : elle attend l'histoire.
   const sujet = quiz ? `Vrai ou faux ? Une question sur ${a.city}` : `${a.city} : ${a.title}`;
   const apercu = quiz ? a.quiz_affirmation! : debut;
   const suite = 'Tu préfères lire directement ? La réponse est dans l\'histoire, juste en dessous.';
@@ -154,7 +162,7 @@ export function messageEdition(
     `<p style="font-size:15px;line-height:1.5;color:#555555;margin:${marge}">${echapper(t)}</p>`;
   const lienSource = !source
     ? ''
-    : `<p style="font-size:13px;line-height:1.5;color:#777777;margin:0 0 24px">Source : ${
+    : `<p style="font-size:13px;line-height:1.5;color:#777777;margin:0 0 ${photo ? 6 : 24}px">Source : ${
         a.source_url?.startsWith('https://')
           ? `<a href="${echapper(a.source_url)}" style="color:#777777">${echapper(source)}</a>`
           : echapper(source)
@@ -163,17 +171,21 @@ export function messageEdition(
   const html = `<div style="display:none;max-height:0;overflow:hidden">${echapper(apercu)}</div>
 <div style="background:#faf6f2;padding:24px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1a1a1a">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:14px">
-  <tr><td style="padding:28px 26px 30px">
-    <div style="font-family:Georgia,'Times New Roman',serif;font-size:26px;line-height:1;color:#b3402f;margin-bottom:20px">Anecto</div>
+  <tr><td style="padding:22px 26px 18px">
+    <div style="font-family:Georgia,'Times New Roman',serif;font-size:26px;line-height:1;color:#b3402f">Anecto</div>
+  </td></tr>
+  ${photo && !quiz ? `<tr><td style="padding:0;background:#ece5de">${blocPhoto(photo)}</td></tr>` : ''}
+  <tr><td style="padding:${photo && !quiz ? 22 : 4}px 26px 30px">
     ${
       quiz
         ? `${surtitre(`Vrai ou faux ? · ${a.city}`)}${grand(a.quiz_affirmation!)}${lienBouton}${note(suite, '18px 0 22px')}<div style="border-top:1px solid #eeeeee;margin-bottom:22px"></div>${surtitre(lieu)}`
         : surtitre(`Anecdote du jour · ${lieu}`)
     }${grand(titre)}
-    ${blocPhoto(photo)}
+    ${photo && quiz ? `<div style="margin-bottom:18px">${blocPhoto(photo)}</div>` : ''}
     ${paragraphes.map((l) => `<p style="font-size:17px;line-height:1.6;color:#333333;margin:0 0 16px">${echapper(l)}</p>`).join('\n    ')}
     ${quiz ? `<p style="font-size:17px;line-height:1.6;font-weight:700;margin:0 0 16px">${reponse}</p>` : ''}
     ${lienSource}
+    ${photo ? blocCredit(photo) : ''}
     ${quiz ? '' : `${note(raison, '0 0 14px')}${lienBouton}`}
   </td></tr>
 </table>

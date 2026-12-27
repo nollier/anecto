@@ -43,3 +43,11 @@ export function aLaVille(ville: string): string {
   if (/^Les\s/.test(ville)) return `aux ${ville.slice(4)}`;
   return `à ${ville}`;
 }
+
+/** « de Bordeaux », mais « d'Arles », « du Mont-Saint-Michel » et « des Sables-d'Olonne ». */
+export function deLaVille(ville: string): string {
+  if (/^Le\s/.test(ville)) return `du ${ville.slice(3)}`;
+  if (/^Les\s/.test(ville)) return `des ${ville.slice(4)}`;
+  // Devant un h, l'élision dépend du nom : on garde « de ».
+  return /^[AEIOUYÀÂÄÉÈÊËÎÏÔÖÙÛÜŒ]/i.test(ville) ? `d'${ville}` : `de ${ville}`;
+}

@@ -7,7 +7,7 @@ export type { PhotoAnecdote };
  *
  * L'image ne s'affiche que publiée, créditée, et sous une licence de la
  * liste. Sinon le composant ne rend rien : l'écran reste celui d'aujourd'hui.
- * Le cadre a un ratio fixe (3:2) pour que le chargement ne pousse pas le texte.
+ * La hauteur du cadre est connue avant le chargement : le texte ne bouge pas.
  *
  * `expo-image` n'est pas dans le binaire 1.2.1. On reste sur `Image` de
  * React Native, déjà lié, pour qu'un EAS Update suffise.
@@ -36,8 +36,43 @@ export const LICENCES_AFFICHABLES = [
 
 const LICENCES = new Set<string>(LICENCES_AFFICHABLES);
 
-/** Cadre unique : le texte ne saute pas d'une anecdote à l'autre. */
-export const RATIO_CADRE = 3 / 2;
+/** Largeur / hauteur du cadre : 4:3, ou carré pour une photo verticale. */
+export const RATIO_CADRE = 4 / 3;
+export const RATIO_CADRE_VERTICAL = 1;
+
+/** Part de l'écran que la photo ne dépasse pas : le titre doit rester visible. */
+const PART_ECRAN = 0.36;
+const PART_ECRAN_VERTICAL = 0.46;
+
+/** Où cadrer une photo plus haute que son cadre : 0 en haut, 1 en bas. */
+const CADRAGE = 0.4;
+/** Une façade ou une tour photographiée debout a son sujet en haut. */
+const CADRAGE_VERTICAL = 0.22;
+
+export interface CadrePhoto {
+  hauteur: number;
+  /** Taille et position de l'image dans le cadre, qui coupe ce qui dépasse. */
+  image: { hauteur: number; haut: number };
+}
+
+/** Le cadre de la photo en tête, pour un écran donné. */
+export function cadrePhoto(
+  photo: { largeur: number; hauteur: number },
+  ecran: { width: number; height: number },
+): CadrePhoto {
+  const verticale = photo.hauteur > photo.largeur;
+  const hauteur = Math.round(
+    Math.min(
+      ecran.width / (verticale ? RATIO_CADRE_VERTICAL : RATIO_CADRE),
+      ecran.height * (verticale ? PART_ECRAN_VERTICAL : PART_ECRAN),
+    ),
+  );
+  const pleine = Math.round((ecran.width * photo.hauteur) / photo.largeur);
+  // Panorama : l'image remplit le cadre et déborde sur les côtés.
+  if (pleine <= hauteur) return { hauteur, image: { hauteur, haut: 0 } };
+  const haut = Math.round((hauteur - pleine) * (verticale ? CADRAGE_VERTICAL : CADRAGE));
+  return { hauteur, image: { hauteur: pleine, haut } };
+}
 
 export interface RenduImage {
   url: string;
@@ -47,8 +82,9 @@ export interface RenduImage {
   urlSource: string;
   /** Légende humaine, ou null. On n'en fabrique pas une à partir de `type_vue`. */
   legende: string | null;
-  /** Largeur / hauteur du cadre, pas celles du fichier. */
-  ratio: number;
+  /** Dimensions du fichier : elles donnent le cadre (`cadrePhoto`). */
+  largeur: number;
+  hauteur: number;
 }
 
 export const HOTE_IMAGES_POP = 'popcorn-prd-perf-assets.s3.gra.io.cloud.ovh.net';
@@ -143,7 +179,8 @@ export function renduImage(anecdote: {
     credit: formaterCredit(image.auteur.trim(), image.licence, image.url_source),
     urlSource: image.url_source,
     legende,
-    ratio: RATIO_CADRE,
+    largeur: image.largeur,
+    hauteur: image.hauteur,
   };
 }
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { creneauxProposes, libelleHeure, normaliserHeure, phraseCanaux, reprendreSuivi } from './creneauxNotif.ts';
+import { annonceDemain, creneauxProposes, libelleHeure, normaliserHeure, phraseCanaux, reprendreSuivi } from './creneauxNotif.ts';
 
 test('les heures de la base et leur lecture', () => {
   assert.equal(normaliserHeure('21:00:00'), '21:00');
@@ -29,4 +29,17 @@ test('la confirmation des Réglages dit par où l’histoire arrive', () => {
   assert.equal(phraseCanaux(true, false, '08:15'), 'chaque jour à 8\u00a0h\u00a015, en notification.');
   assert.equal(phraseCanaux(false, true, '08:00'), 'chaque jour à 8\u00a0h, par email.');
   assert.match(phraseCanaux(false, false, '08:00'), /accueil/);
+});
+
+test('le choix de demain annonce l’heure et les canaux réels', () => {
+  const heure = '08:00';
+  assert.equal(annonceDemain({ heure, push: true, email: true }).titre, 'Ton choix, demain à 8\u00a0h');
+  assert.match(annonceDemain({ heure, push: true, email: true }).note, /notification, et par email/);
+  assert.doesNotMatch(annonceDemain({ heure, push: true, email: false }).note, /email/);
+  assert.doesNotMatch(annonceDemain({ heure, push: false, email: true }).note, /notification/);
+  // Rien ne part à cette heure-là : on ne la promet pas.
+  assert.deepEqual(annonceDemain({ heure, push: false, email: false }), {
+    titre: 'Ton choix pour demain',
+    note: "Elle t'attend demain sur l'accueil.",
+  });
 });

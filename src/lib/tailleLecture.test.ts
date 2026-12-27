@@ -9,19 +9,21 @@ import {
   TAILLE_BOUTON_QUIZ,
   TEXTES_QUIZ,
   agrandir,
+  alignementCorps,
   empilerBoutonsQuiz,
   facteur,
   indiceDepuisStockage,
   interligneSuffisant,
   mesureCorps,
   mesureTitre,
+  mesureTitreSeul,
   peutAgrandir,
   peutReduire,
   reduire,
   texteDuTitre,
 } from './tailleLecture.ts';
 
-test('cinq paliers, de la taille actuelle jusqu’à +60 %', () => {
+test('cinq paliers, de la taille de base jusqu’à +60 %', () => {
   assert.equal(PALIERS.length, 5);
   assert.equal(PALIERS[0], 1);
   assert.equal(PALIERS[PALIERS.length - 1], 1.6);
@@ -30,11 +32,11 @@ test('cinq paliers, de la taille actuelle jusqu’à +60 %', () => {
   }
 });
 
-test('le palier par défaut est la taille actuelle de l’anecdote', () => {
+test('le palier par défaut est la taille de base', () => {
   assert.equal(INDICE_DEFAUT, 0);
   assert.equal(facteur(INDICE_DEFAUT), 1);
-  assert.deepEqual(mesureTitre(0), { fontSize: 21, lineHeight: 28 });
-  assert.deepEqual(mesureCorps(0), { fontSize: 16, lineHeight: 26 });
+  assert.deepEqual(mesureTitre(0), { fontSize: 22, lineHeight: 28 });
+  assert.deepEqual(mesureCorps(0), { fontSize: 17, lineHeight: 27 });
   assert.equal(peutReduire(0), false);
   assert.equal(peutAgrandir(0), true);
 });
@@ -43,10 +45,10 @@ test('l’interligne reste proportionnel à chaque palier', () => {
   for (let i = 0; i < PALIERS.length; i++) {
     const titre = mesureTitre(i);
     const corps = mesureCorps(i);
-    assert.equal(titre.fontSize, 21 * facteur(i));
-    assert.equal(corps.fontSize, 16 * facteur(i));
-    assert.ok(Math.abs(titre.lineHeight / titre.fontSize - 28 / 21) < 1e-10);
-    assert.ok(Math.abs(corps.lineHeight / corps.fontSize - 26 / 16) < 1e-10);
+    assert.equal(titre.fontSize, 22 * facteur(i));
+    assert.equal(corps.fontSize, 17 * facteur(i));
+    assert.ok(Math.abs(titre.lineHeight / titre.fontSize - 28 / 22) < 1e-10);
+    assert.ok(Math.abs(corps.lineHeight / corps.fontSize - 27 / 17) < 1e-10);
     assert.equal(interligneSuffisant(titre.fontSize, titre.lineHeight), true);
     assert.equal(interligneSuffisant(corps.fontSize, corps.lineHeight), true);
   }
@@ -57,14 +59,14 @@ test('quatre appuis sur A+ mènent à +60 %, pas au-delà', () => {
   for (let n = 0; n < 4; n++) i = agrandir(i);
   assert.equal(i, 4);
   assert.equal(facteur(i), 1.6);
-  assert.equal(mesureTitre(i).fontSize, 21 * 1.6);
-  assert.equal(mesureCorps(i).lineHeight, 26 * 1.6);
+  assert.equal(mesureTitre(i).fontSize, 22 * 1.6);
+  assert.equal(mesureCorps(i).lineHeight, 27 * 1.6);
   assert.equal(agrandir(i), i);
   assert.equal(peutAgrandir(i), false);
   assert.equal(peutReduire(i), true);
 });
 
-test('A- s’arrête sur la taille actuelle', () => {
+test('A- s’arrête sur la taille de base', () => {
   assert.equal(reduire(0), 0);
   assert.equal(reduire(1), 0);
   assert.equal(reduire(3), 2);
@@ -114,4 +116,26 @@ test('« Vrai » et « Faux » s’empilent quand la police système les ferait 
   assert.equal(empilerBoutonsQuiz(280, 1, ['Vrai', 'Absolument']), true);
   // Largeur inconnue : on empile, pour ne pas déborder.
   assert.equal(empilerBoutonsQuiz(0, 1, libelles), true);
+});
+
+test('le corps est justifié, sauf en grande taille', () => {
+  assert.deepEqual([0, 1, 2, 3, 4].map((i) => alignementCorps(i, 1)), ['justify', 'justify', 'left', 'left', 'left']);
+  // La police du téléphone compte autant que celle de l'app.
+  assert.equal(alignementCorps(0, 1.15), 'justify');
+  assert.equal(alignementCorps(0, 1.3), 'left');
+  assert.equal(alignementCorps(1, 1.15), 'left');
+  assert.equal(alignementCorps(0, 0.85), 'justify');
+  // Facteur illisible : comme un téléphone réglé normalement.
+  assert.equal(alignementCorps(0, 0), 'justify');
+});
+
+test('sans photo, un titre court est plus grand, un titre long ne l’est pas', () => {
+  assert.deepEqual(mesureTitreSeul(0, 'Un titre court'), { fontSize: 28, lineHeight: 35 });
+  assert.deepEqual(mesureTitreSeul(0, 'x'.repeat(150)), mesureTitre(0));
+  // Le palier choisi n'est jamais réduit, et A+ ne fait jamais rétrécir le titre.
+  for (let i = 1; i < PALIERS.length; i++) {
+    const m = mesureTitreSeul(i, 'Un titre court');
+    assert.ok(m.fontSize >= mesureTitre(i).fontSize);
+    assert.ok(m.fontSize >= mesureTitreSeul(i - 1, 'Un titre court').fontSize);
+  }
 });

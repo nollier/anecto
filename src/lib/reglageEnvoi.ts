@@ -38,8 +38,16 @@ async function modifier(userId: string, champs: Record<string, unknown>): Promis
   if (error) throw new Error(error.message);
 }
 
-export function enregistrerHeure(userId: string, heure: string): Promise<void> {
-  return modifier(userId, { notification_hour: `${heure}:00` });
+/** L'heure et les canaux en une écriture. Null : la base ne propose pas ce canal, on n'y touche pas. */
+export function enregistrerEnvoi(
+  userId: string,
+  { heure, parEmail, parPush }: { heure: string; parEmail: boolean | null; parPush: boolean | null },
+): Promise<void> {
+  return modifier(userId, {
+    notification_hour: `${heure}:00`,
+    ...(parEmail === null ? {} : { email_quotidien: parEmail }),
+    ...(parPush === null ? {} : { push_quotidien: parPush }),
+  });
 }
 
 export function choisirEmail(userId: string, actif: boolean): Promise<void> {

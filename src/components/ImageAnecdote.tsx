@@ -1,16 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Image, Linking, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Anecdote } from '../types';
-import { renduImage } from '../lib/imageAnecdote';
+import { cadrePhoto, renduImage, type RenduImage } from '../lib/imageAnecdote';
+import { PADDING_LECTURE } from '../lib/tailleLecture';
 
 /**
- * Photo en fin d'anecdote, sous le texte, si une image est publiée.
- *
- * Rien n'est affiché tant que la vignette n'a pas été obtenue : ni cadre
- * vide, ni crédit sans photo. Si le téléchargement échoue, le bloc entier
- * disparaît. Le texte alternatif est celui de la base, et le crédit sous la
- * photo ouvre la page du fichier.
- *
  * Wikimedia répond 403 aux clients sans User-Agent identifiable (celui
  * d'okhttp sur Android est refusé) : on envoie le même que les fonctions.
  * `Image` vient de React Native : `expo-image` n'est pas dans le binaire
@@ -20,88 +14,73 @@ export const ENTETES_IMAGE = {
   'User-Agent': 'Anecto/1.0 (https://github.com/nollier/anecto)',
 };
 
-type Etat = 'chargement' | 'prete' | 'echec';
+export interface PhotoLecture {
+  /** Null : pas de photo publiée, ou son téléchargement a échoué. */
+  photo: RenduImage | null;
+  prete: boolean;
+  enEchec: () => void;
+}
 
-export default function ImageAnecdote({ anecdote }: { anecdote: Anecdote }) {
-  const rendu = renduImage(anecdote);
+/**
+ * La photo de l'anecdote, vérifiée dès que l'anecdote est connue.
+ *
+ * En cas d'échec, `photo` devient null : l'écran prend alors la mise en page
+ * sans photo, sans cadre vide ni crédit orphelin.
+ */
+export function usePhoto(anecdote: Anecdote | null): PhotoLecture {
+  const rendu = anecdote ? renduImage(anecdote) : null;
   const url = rendu?.url ?? null;
-  const [etat, setEtat] = useState<Etat>('chargement');
+  // L'état porte son adresse : celui d'une photo ne vaut pas pour la suivante.
+  const [etat, setEtat] = useState<{ url: string; prete: boolean } | null>(null);
 
-  // On vérifie que la vignette répond avant de montrer quoi que ce soit.
   useEffect(() => {
     if (!url) return;
     let actif = true;
-    setEtat('chargement');
-    Image.getSizeWithHeaders(
-      url,
-      ENTETES_IMAGE,
-      () => actif && setEtat('prete'),
-      () => actif && setEtat('echec'),
-    );
+    const noter = (prete: boolean) => actif && setEtat({ url, prete });
+    Image.getSizeWithHeaders(url, ENTETES_IMAGE, () => noter(true), () => noter(false));
     return () => {
       actif = false;
     };
   }, [url]);
 
-  if (!rendu || etat !== 'prete') return null;
+  const connu = etat?.url === url ? etat : null;
+  return {
+    photo: connu?.prete === false ? null : rendu,
+    prete: connu?.prete === true,
+    enEchec: () => url && setEtat({ url, prete: false }),
+  };
+}
+
+/**
+ * La photo en tête, d'un bord à l'autre de l'écran. Son cadre est réservé
+ * avant l'arrivée du fichier : le texte dessous ne bouge pas. Le crédit et la
+ * légende sont en fin de texte, avec la source (`SourceAnecdote`).
+ */
+export function PhotoEnTete({ photo, prete, enEchec }: PhotoLecture & { photo: RenduImage }) {
+  const ecran = useWindowDimensions();
+  const { hauteur, image } = cadrePhoto(photo, ecran);
 
   return (
-    <View style={styles.bloc}>
-      <View style={[styles.cadre, { aspectRatio: rendu.ratio }]}>
+    <View style={[styles.cadre, { height: hauteur }]}>
+      {prete && (
         <Image
-          source={{
-            uri: rendu.url,
-            headers: ENTETES_IMAGE,
-            cache: 'force-cache',
-          }}
-          style={styles.image}
-          resizeMode='cover'
+          source={{ uri: photo.url, headers: ENTETES_IMAGE, cache: 'force-cache' }}
+          style={[styles.image, { height: image.hauteur, top: image.haut }]}
+          resizeMode="cover"
           accessible
-          accessibilityRole='image'
-          accessibilityLabel={rendu.alt}
+          accessibilityRole="image"
+          accessibilityLabel={photo.alt}
           progressiveRenderingEnabled
           fadeDuration={200}
-          onError={() => setEtat('echec')}
+          onError={enEchec}
         />
-      </View>
-      {rendu.legende ? (
-        <Text style={styles.legende}>{rendu.legende}</Text>
-      ) : null}
-      <Text
-        style={styles.credit}
-        accessibilityRole='link'
-        onPress={() => Linking.openURL(rendu.urlSource)}
-      >
-        {rendu.credit}
-      </Text>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bloc: { marginTop: 20 },
-  // Largeur et ratio posés tout de suite : le texte ne descend pas quand
-  // la vignette arrive. Le fond tient lieu de placeholder.
-  cadre: {
-    width: '100%',
-    borderRadius: 12,
-    overflow: 'hidden',
-    backgroundColor: '#f3f0eb',
-  },
-  // Position absolue : la hauteur vient du ratio du cadre, pas du fichier,
-  // donc le texte ne bouge pas pendant le chargement.
-  image: { ...StyleSheet.absoluteFillObject },
-  legende: {
-    marginTop: 8,
-    fontSize: 14,
-    lineHeight: 20,
-    color: '#666',
-  },
-  credit: {
-    marginTop: 8,
-    paddingVertical: 6,
-    fontSize: 14,
-    lineHeight: 20,
-    color: '#007AFF',
-  },
+  // Les marges négatives annulent celles de l'écran de lecture.
+  cadre: { marginHorizontal: -PADDING_LECTURE, overflow: 'hidden', backgroundColor: '#ece5de' },
+  image: { position: 'absolute', left: 0, right: 0 },
 });
