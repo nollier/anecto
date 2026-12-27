@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { choisirCommune, CommuneAmbigue, ecrireCodes, identifierCommune, type LigneCommune } from './commune.ts';
+import { choisirCommune, CommuneAmbigue, ecrireCodes, ficheParInsee, identifierCommune, type LigneCommune } from './commune.ts';
 
 const SAINT_PAUL: LigneCommune[] = [
   { insee: '33458', nom: 'Saint-Paul', departement: '33', lat: 45.1504, lng: -0.5918 },
@@ -30,7 +30,8 @@ function wikidata(insee: string, qid: string, titre: string, codes: string[]) {
     });
   }) as typeof fetch;
 }
-const panne = (async () => new Response('', { status: 429 })) as typeof fetch;
+const refus = (status: number) => new Response('', { status, headers: { 'Retry-After': '0' } });
+const panne = (async () => refus(429)) as typeof fetch;
 const lectures = (memeNom: LigneCommune[], point: { lat: number; lng: number } | null) => ({
   memeNom: async () => memeNom,
   centre: async () => point,
@@ -67,6 +68,26 @@ test('Wikidata en panne : une ville unique continue, une homonyme s’arrête', 
     identifierCommune('Saint-Paul', 'place', lectures(SAINT_PAUL, POINT_REUNION), panne),
     CommuneAmbigue
   );
+});
+
+test('Wikidata refuse une fois : le second essai suffit', async () => {
+  for (const premier of [() => refus(429), () => refus(503), () => { throw new TypeError('réseau'); }]) {
+    const repond = wikidata('97415', 'Q1', 'Saint-Paul (La Réunion)', ['97460']);
+    let appels = 0;
+    const fetchImpl = (async (input: string | URL | Request) => (++appels === 1 ? premier() : repond(input))) as typeof fetch;
+    const c = await identifierCommune('Saint-Paul', 'place', lectures(SAINT_PAUL, POINT_REUNION), fetchImpl);
+    assert.equal(c?.etiquette, 'Saint-Paul (97460, La Réunion)');
+    assert.equal(appels, 3);
+  }
+});
+
+test('Wikidata : deux essais au plus, un seul pour une requête invalide', async () => {
+  for (const [status, attendus] of [[429, 2], [400, 1]]) {
+    let appels = 0;
+    const fetchImpl = (async () => { appels++; return refus(status); }) as typeof fetch;
+    await assert.rejects(ficheParInsee('97415', fetchImpl), new RegExp(`Wikidata ${status}`));
+    assert.equal(appels, attendus);
+  }
 });
 
 test('beaucoup de codes postaux s’écrivent en intervalle', () => {
