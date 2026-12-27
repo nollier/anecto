@@ -13,6 +13,9 @@
 const WIKIDATA = 'https://www.wikidata.org/w/api.php';
 const USER_AGENT = 'Anecto/1.0 (https://github.com/nollier/anecto)';
 const TIMEOUT_MS = 12_000;
+/** Attente avant le second essai, quand Wikidata n'en demande pas une autre. */
+const ATTENTE_MS = 2_000;
+const ATTENTE_MAX_MS = 5_000;
 
 /** Au-delà, le lieu Google n'est pas cette commune (Saint-Paul : 8 km du centre officiel). */
 const ECART_MAX_KM = 20;
@@ -114,14 +117,34 @@ interface FicheWikidata {
   codesPostaux: string[];
 }
 
+/** L'attente demandée par `Retry-After` (en secondes), bornée : un lot dispose de 150 s. */
+function attenteMs(res: Response | null): number {
+  const demande = res?.headers.get('retry-after');
+  return demande && /^\d+$/.test(demande) ? Math.min(Number(demande) * 1000, ATTENTE_MAX_MS) : ATTENTE_MS;
+}
+
+/**
+ * Un appel à Wikidata, avec un second essai si le premier échoue pour une
+ * raison passagère : débit limité (429), panne (5xx), réseau, délai dépassé.
+ * Le 26 décembre, un seul refus a fait perdre un plan à Saint-Grégoire.
+ */
 // deno-lint-ignore no-explicit-any
 async function wikidata(params: Record<string, string>, fetchImpl: typeof fetch): Promise<any> {
   const url = new URL(WIKIDATA);
   for (const [cle, valeur] of Object.entries({ format: 'json', ...params })) url.searchParams.set(cle, valeur);
-  const res = await fetchImpl(url, {
-    headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
+  const essayer = () =>
+    fetchImpl(url, {
+      headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+
+  let res = await essayer().catch(() => null);
+  if (!res || res.status === 429 || res.status >= 500) {
+    const attente = attenteMs(res);
+    await res?.body?.cancel();
+    await new Promise((suite) => setTimeout(suite, attente));
+    res = await essayer();
+  }
   if (!res.ok) throw new Error(`Wikidata ${res.status}`);
   return await res.json();
 }
