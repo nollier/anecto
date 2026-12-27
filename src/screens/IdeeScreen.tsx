@@ -79,7 +79,7 @@ export default function IdeeScreen() {
     <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.entete}>
-          <Text style={styles.titre}>Ton idée pour Anecto</Text>
+          <Text style={styles.titre} accessibilityRole="header">Ton idée pour Anecto</Text>
           <Text style={styles.intro}>
             Les idées sont lues par l'équipe. Les meilleures passent au vote suivant.
           </Text>
@@ -114,7 +114,7 @@ export default function IdeeScreen() {
             multiline
             maxLength={TEXTE_IDEE_MAX}
             placeholder="Ex. : un mode audio pour écouter l'anecdote en voiture"
-            placeholderTextColor="#999"
+            placeholderTextColor="#6a605b"
             style={styles.champ}
             textAlignVertical="top"
           />
@@ -161,55 +161,69 @@ export default function IdeeScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff' },
-  content: { padding: 24, paddingTop: 8, paddingBottom: 40, gap: 16 },
+  container: { flex: 1, backgroundColor: '#faf6f1' },
+  content: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40, gap: 18 },
   entete: { gap: 6 },
-  titre: { fontSize: 26, lineHeight: 32, fontWeight: '700', color: '#1a1a1a' },
-  intro: { fontSize: 15, lineHeight: 21, color: '#444' },
-  bloc: { gap: 8 },
-  libelle: { fontSize: 14, fontWeight: '600', color: '#1a1a1a' },
+  titre: { fontSize: 28, lineHeight: 34, fontWeight: '800', letterSpacing: -0.4, color: '#1a1a1a' },
+  intro: { fontSize: 16, lineHeight: 23, color: '#6a605b' },
+  bloc: { gap: 9 },
+  libelle: { fontSize: 16, lineHeight: 21, fontWeight: '700', color: '#1a1a1a' },
   puces: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   puce: {
-    minHeight: 36,
-    paddingHorizontal: 14,
-    borderRadius: 18,
+    minHeight: 40,
+    paddingHorizontal: 16,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#d6d0ca',
+    borderColor: '#e6e1db',
+    backgroundColor: '#fff',
     justifyContent: 'center',
   },
-  puceActive: { backgroundColor: '#222', borderColor: '#222' },
-  puceTexte: { fontSize: 14, color: '#333' },
-  puceTexteActive: { color: '#fff', fontWeight: '600' },
+  puceActive: { backgroundColor: '#b3402f', borderColor: '#b3402f' },
+  puceTexte: { fontSize: 14, lineHeight: 19, fontWeight: '700', color: '#6a605b' },
+  puceTexteActive: { color: '#fff' },
   champ: {
     minHeight: 120,
     padding: 14,
-    borderWidth: 1,
-    borderColor: '#d6d0ca',
-    borderRadius: 12,
-    fontSize: 15,
-    lineHeight: 21,
+    borderWidth: 1.5,
+    borderColor: '#e6e1db',
+    borderRadius: 14,
+    backgroundColor: '#fff',
+    fontSize: 16,
+    lineHeight: 23,
     color: '#1a1a1a',
   },
-  compteur: { fontSize: 12, color: '#6b6b6b', alignSelf: 'flex-end' },
-  message: { fontSize: 14, lineHeight: 20 },
+  compteur: { fontSize: 13, lineHeight: 18, color: '#6a605b', alignSelf: 'flex-end' },
+  message: { fontSize: 15, lineHeight: 21, fontWeight: '600' },
   messageOk: { color: '#1d6b4f' },
   messageErreur: { color: '#b3402f' },
   bouton: {
-    minHeight: 50,
-    borderRadius: 10,
-    backgroundColor: '#222',
+    minHeight: 53,
+    borderRadius: 14,
+    backgroundColor: '#b3402f',
     alignItems: 'center',
     justifyContent: 'center',
   },
   boutonInactif: { opacity: 0.4 },
-  boutonTexte: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  sousBouton: { fontSize: 12, color: '#6b6b6b', textAlign: 'center', marginTop: -8 },
-  mesIdees: { gap: 10, paddingTop: 16, borderTopWidth: 1, borderTopColor: '#eee' },
-  mesIdeesTitre: { fontSize: 13, fontWeight: '700', color: '#6b6b6b' },
-  idee: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  ideeTexte: { flex: 1, fontSize: 14, lineHeight: 19, color: '#333' },
+  boutonTexte: { color: '#fff', fontSize: 16, lineHeight: 21, fontWeight: '700' },
+  sousBouton: { fontSize: 13, lineHeight: 18, color: '#6a605b', textAlign: 'center', marginTop: -8 },
+  mesIdees: { gap: 10, marginTop: 8 },
+  mesIdeesTitre: { fontSize: 19, lineHeight: 25, fontWeight: '800', color: '#1a1a1a' },
+  idee: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 56,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e6e1db',
+    backgroundColor: '#fff',
+  },
+  ideeTexte: { flex: 1, fontSize: 15, lineHeight: 21, color: '#1a1a1a' },
   statut: {
     fontSize: 12,
+    lineHeight: 16,
     fontWeight: '700',
     paddingVertical: 4,
     paddingHorizontal: 9,

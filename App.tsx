@@ -83,7 +83,7 @@ function OngletCommunaute() {
           title: '',
           headerBackTitle: 'Vote',
           headerShadowVisible: false,
-          headerStyle: { backgroundColor: '#fff' },
+          headerStyle: { backgroundColor: '#faf6f1' },
           headerTintColor: '#1a1a1a',
         }}
       />

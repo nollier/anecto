@@ -9,12 +9,15 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { useFocusEffect, useNavigation, useRoute, RouteProp } from '@react-navigation/native';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
 import { Anecdote, HistoryEntry, Statistiques } from '../types';
 import { imagePubliee, tableImagesAbsente, type PhotoAnecdote } from '../lib/imageAnecdote';
 import { libelleJoker } from '../lib/serie';
 import { nouveautesOuvertes } from '../lib/ouverture';
 import BilanAnnee from '../components/BilanAnnee';
+import { libelleSerie } from '../components/Serie';
 import { chargerBilan, type BilanMontrable } from '../lib/monBilan';
 
 /** Forme renvoyée par la jointure : Supabase imbrique l'anecdote sous une clé. */
@@ -55,15 +58,9 @@ function estEnRetard(entry: HistoryEntry, jour: string): boolean {
   return !entry.read_at && !!entry.sent_on && entry.sent_on < jour;
 }
 
-/** Ce que dit la flamme. `affilée` est invariable, elle ne s'accorde pas. */
-function libelleSerie(stats: Statistiques): string {
-  if (stats.serie === 0) return "Série interrompue · reprends aujourd'hui";
-  if (stats.serie === 1) return '🔥 Premier jour';
-  return `🔥 ${stats.serie} jours d'affilée`;
-}
-
 export default function HistoryScreen() {
   const navigation = useNavigation<any>();
+  const insets = useSafeAreaInsets();
   const { params } = useRoute<RouteProp<ParamsListe, 'Liste'>>();
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [stats, setStats] = useState<Statistiques | null>(null);
@@ -191,7 +188,7 @@ export default function HistoryScreen() {
   return (
     <FlatList
       style={styles.container}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + 20 }]}
       data={visibles}
       keyExtractor={(item) => item.id}
       refreshControl={
@@ -204,79 +201,90 @@ export default function HistoryScreen() {
         />
       }
       ListHeaderComponent={
-        // Le carnet ne dit toujours pas combien d'anecdotes existent dans la
-        // ville : annoncer « 12 des 30 » révélait la taille du stock et
-        // transformait une découverte quotidienne en compte à rebours.
-        stats && entries.length > 0 ? (
-          <View style={styles.carnet}>
-            <Text style={[styles.carnetTitre, stats.serie === 0 && styles.carnetTitreCasse]}>
-              {libelleSerie(stats)}
-            </Text>
-            {nouveautesOuvertes() && !!libelleJoker(stats) && <Text style={styles.carnetJoker}>{libelleJoker(stats)}</Text>}
-            <Text style={styles.carnetDetail}>
-              {stats.total_lues} lues ·{' '}
-              <Text style={retard > 0 ? styles.carnetRetard : undefined}>
-                {retard} non lue{retard > 1 ? 's' : ''}
-              </Text>{' '}
-              · record {stats.record} jour{stats.record > 1 ? 's' : ''}
-            </Text>
+        <View style={styles.entete}>
+          <Text style={styles.titre} accessibilityRole="header">Historique</Text>
 
-            {/* Carnet à jour, état permanent : une ligne, pas un encadré. */}
-            {retard === 0 && stats.total_lues > 0 && (
-              <Text style={styles.carnetAJour}>
-                <Text style={styles.carnetAJourCoche}>✓</Text> {stats.total_lues} anecdote
-                {stats.total_lues > 1 ? 's' : ''} lue{stats.total_lues > 1 ? 's' : ''}, aucune
-                oubliée.
-              </Text>
-            )}
-
-            {/* Le rattrapage, lui, est un événement : il a droit à son cadre,
-                une seule fois, à l'instant où le retard vient d'être soldé. */}
-            {rattrapage !== null && (
-              <View style={styles.cachet}>
-                <Text style={styles.cachetTitre}>Carnet à jour</Text>
-                <Text style={styles.cachetTexte}>
-                  Tu as rattrapé{' '}
-                  <Text style={styles.cachetFort}>
-                    {rattrapage} anecdote{rattrapage > 1 ? 's' : ''}
+          {/* Le carnet ne dit toujours pas combien d'anecdotes existent dans la
+              ville : annoncer « 12 des 30 » révélait la taille du stock et
+              transformait une découverte quotidienne en compte à rebours. */}
+          {!!stats && entries.length > 0 && (
+            <>
+              <View style={styles.carnet}>
+                <View style={styles.flamme}>
+                  {stats.serie > 0 && <Ionicons name="flame" size={20} color="#b3402f" />}
+                  <Text style={[styles.carnetTitre, stats.serie === 0 && styles.carnetTitreCasse]}>
+                    {libelleSerie(stats)}
                   </Text>
-                  . Plus rien ne t'attend.
+                </View>
+                {nouveautesOuvertes() && !!libelleJoker(stats) && (
+                  <Text style={styles.carnetJoker}>{libelleJoker(stats)}</Text>
+                )}
+                <Text style={styles.carnetDetail}>
+                  {stats.total_lues} lues ·{' '}
+                  <Text style={retard > 0 ? styles.carnetRetard : undefined}>
+                    {retard} non lue{retard > 1 ? 's' : ''}
+                  </Text>{' '}
+                  · record {stats.record} jour{stats.record > 1 ? 's' : ''}
                 </Text>
-              </View>
-            )}
 
-            {!!bilan && (
-              <View style={styles.bilan}>
-                <BilanAnnee bilan={bilan} />
-              </View>
-            )}
-
-            {retard > 0 && (
-              <View style={styles.onglets}>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  style={[styles.onglet, filtre === 'tout' && styles.ongletActif]}
-                  onPress={() => setFiltre('tout')}
-                >
-                  <Text style={[styles.ongletTexte, filtre === 'tout' && styles.ongletTexteActif]}>
-                    Tout
+                {/* Carnet à jour, état permanent : une ligne, pas un encadré. */}
+                {retard === 0 && stats.total_lues > 0 && (
+                  <Text style={styles.carnetAJour}>
+                    <Text style={styles.carnetAJourCoche}>✓</Text> {stats.total_lues} anecdote
+                    {stats.total_lues > 1 ? 's' : ''} lue{stats.total_lues > 1 ? 's' : ''}, aucune
+                    oubliée.
                   </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  style={[styles.onglet, filtre === 'non_lues' && styles.ongletActif]}
-                  onPress={() => setFiltre('non_lues')}
-                >
-                  <Text
-                    style={[styles.ongletTexte, filtre === 'non_lues' && styles.ongletTexteActif]}
+                )}
+
+                {/* Le rattrapage, lui, est un événement : il a droit à son cadre,
+                    une seule fois, à l'instant où le retard vient d'être soldé. */}
+                {rattrapage !== null && (
+                  <View style={styles.cachet}>
+                    <Text style={styles.cachetTitre}>Carnet à jour</Text>
+                    <Text style={styles.cachetTexte}>
+                      Tu as rattrapé{' '}
+                      <Text style={styles.cachetFort}>
+                        {rattrapage} anecdote{rattrapage > 1 ? 's' : ''}
+                      </Text>
+                      . Plus rien ne t'attend.
+                    </Text>
+                  </View>
+                )}
+              </View>
+
+              {!!bilan && (
+                <View style={styles.bilan}>
+                  <BilanAnnee bilan={bilan} />
+                </View>
+              )}
+
+              {retard > 0 && (
+                <View style={styles.onglets}>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    style={[styles.onglet, filtre === 'tout' && styles.ongletActif]}
+                    onPress={() => setFiltre('tout')}
                   >
-                    Non lues · {retard}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            )}
-          </View>
-        ) : null
+                    <Text style={[styles.ongletTexte, filtre === 'tout' && styles.ongletTexteActif]}>
+                      Tout
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    style={[styles.onglet, filtre === 'non_lues' && styles.ongletActif]}
+                    onPress={() => setFiltre('non_lues')}
+                  >
+                    <Text
+                      style={[styles.ongletTexte, filtre === 'non_lues' && styles.ongletTexteActif]}
+                    >
+                      Non lues · {retard}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </>
+          )}
+        </View>
       }
       ListEmptyComponent={
         <Text style={styles.emptyText}>
@@ -285,11 +293,17 @@ export default function HistoryScreen() {
             : "Pas encore d'anecdote lue. Reviens demain !"}
         </Text>
       }
-      renderItem={({ item }) => {
+      renderItem={({ item, index }) => {
         const enRetard = estEnRetard(item, jour);
         return (
           <TouchableOpacity
-            style={styles.card}
+            // Les lignes se suivent sur une seule carte : seules la première et
+            // la dernière en portent les coins.
+            style={[
+              styles.ligne,
+              index === 0 && styles.premiere,
+              index === visibles.length - 1 && styles.derniere,
+            ]}
             accessibilityRole="button"
             // Une anecdote dont le texte a disparu de la base ne s'ouvre pas :
             // la carte reste alors inerte plutôt que d'afficher un écran vide.
@@ -301,25 +315,25 @@ export default function HistoryScreen() {
               })
             }
           >
-            {/* Le code de la messagerie non lue : une pastille, rien à lire. */}
-            {enRetard && <View style={styles.pastille} />}
-            <Text style={styles.date}>
-              {new Date(item.sent_at).toLocaleDateString('fr-FR', {
-                day: 'numeric',
-                month: 'long',
-                year: 'numeric',
-              })}
-            </Text>
-            <View style={styles.ligne}>
-              <Text style={[styles.title, enRetard && styles.titleNonLue]}>
-                {item.anecdote?.title}
+            <View style={styles.textes}>
+              <View style={styles.quand}>
+                {/* Le code de la messagerie non lue : une pastille, rien à lire. */}
+                {enRetard && <View style={styles.pastille} />}
+                <Text style={[styles.date, enRetard && styles.dateNonLue]}>
+                  {new Date(item.sent_at).toLocaleDateString('fr-FR', {
+                    day: 'numeric',
+                    month: 'long',
+                    year: 'numeric',
+                  })}
+                </Text>
+              </View>
+              <Text style={styles.histoire}>{item.anecdote?.title}</Text>
+              <Text style={styles.lieu}>
+                {item.anecdote?.city}
+                {item.anecdote?.period ? ` · ${item.anecdote.period}` : ''}
               </Text>
-              {!!item.anecdote && <Text style={styles.chevron}>›</Text>}
             </View>
-            <Text style={styles.city}>
-              {item.anecdote?.city}
-              {item.anecdote?.period ? ` · ${item.anecdote.period}` : ''}
-            </Text>
+            {!!item.anecdote && <Ionicons name="chevron-forward" size={18} color="#6a605b" />}
           </TouchableOpacity>
         );
       }}
@@ -328,67 +342,71 @@ export default function HistoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff' },
-  content: { padding: 20, paddingTop: 60, flexGrow: 1 },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  emptyText: { textAlign: 'center', color: '#666', marginTop: 40 },
+  container: { flex: 1, backgroundColor: '#faf6f1' },
+  content: { paddingHorizontal: 20, paddingBottom: 40, flexGrow: 1 },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#faf6f1' },
+  entete: { marginBottom: 16 },
+  titre: { fontSize: 28, lineHeight: 34, fontWeight: '800', letterSpacing: -0.4, color: '#1a1a1a' },
+  emptyText: { textAlign: 'center', fontSize: 16, lineHeight: 22, color: '#6a605b', marginTop: 40 },
 
-  carnet: { marginBottom: 8 },
-  carnetTitre: { fontSize: 17, fontWeight: '700', color: '#b3402f' },
+  carnet: {
+    marginTop: 18,
+    padding: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#e6e1db',
+    backgroundColor: '#fff',
+  },
+  flamme: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  carnetTitre: { flexShrink: 1, fontSize: 19, lineHeight: 25, fontWeight: '800', color: '#b3402f' },
   // Une série cassée perd la couleur, pas la place : c'est un constat, pas
   // une alerte, et la phrase donne déjà l'action à faire.
-  carnetTitreCasse: { color: '#888' },
-  carnetJoker: { fontSize: 13, color: '#666', marginTop: 4 },
-  carnetDetail: { fontSize: 13, color: '#888', marginTop: 4 },
-  carnetRetard: { color: '#b3402f', fontWeight: '600' },
-  carnetAJour: { fontSize: 13, color: '#888', marginTop: 6 },
+  carnetTitreCasse: { color: '#6a605b' },
+  carnetJoker: { fontSize: 14, lineHeight: 20, color: '#6a605b', marginTop: 4 },
+  carnetDetail: { fontSize: 14, lineHeight: 20, color: '#6a605b', marginTop: 4 },
+  carnetRetard: { color: '#b3402f', fontWeight: '700' },
+  carnetAJour: { fontSize: 14, lineHeight: 20, color: '#6a605b', marginTop: 4 },
   carnetAJourCoche: { color: '#b3402f', fontWeight: '700' },
 
-  cachet: {
-    marginTop: 14,
-    padding: 16,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#b3402f',
-    backgroundColor: '#fff',
-    alignItems: 'center',
-  },
-  cachetTitre: { fontSize: 16, fontWeight: '700', color: '#b3402f' },
-  cachetTexte: { fontSize: 13.5, color: '#333', marginTop: 5, textAlign: 'center' },
-  cachetFort: { fontWeight: '700', color: '#1a1a1a' },
+  cachet: { marginTop: 14, padding: 14, borderRadius: 14, backgroundColor: '#fbeeeb' },
+  cachetTitre: { fontSize: 16, lineHeight: 21, fontWeight: '800', color: '#b3402f' },
+  cachetTexte: { fontSize: 14, lineHeight: 20, color: '#1a1a1a', marginTop: 2 },
+  cachetFort: { fontWeight: '700' },
 
-  bilan: { marginTop: 14 },
-  onglets: { flexDirection: 'row', gap: 8, marginTop: 16 },
+  // La carte du bilan porte déjà sa marge du bas.
+  bilan: { marginTop: 16, marginBottom: -16 },
+  onglets: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 16 },
   onglet: {
-    paddingVertical: 6,
-    paddingHorizontal: 13,
-    borderRadius: 999,
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#eee',
+    borderColor: '#e6e1db',
+    backgroundColor: '#fff',
   },
   ongletActif: { backgroundColor: '#b3402f', borderColor: '#b3402f' },
-  ongletTexte: { fontSize: 13, fontWeight: '600', color: '#888' },
+  ongletTexte: { fontSize: 14, lineHeight: 19, fontWeight: '700', color: '#6a605b' },
   ongletTexteActif: { color: '#fff' },
 
-  card: {
-    paddingVertical: 16,
-    paddingLeft: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+  ligne: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderTopWidth: 0,
+    borderColor: '#e6e1db',
+    backgroundColor: '#fff',
   },
-  pastille: {
-    position: 'absolute',
-    left: 0,
-    top: 21,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#b3402f',
-  },
-  date: { fontSize: 12, color: '#999', marginBottom: 4 },
-  ligne: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { flex: 1, fontSize: 16, fontWeight: '600', color: '#1a1a1a' },
-  titleNonLue: { fontWeight: '700' },
-  chevron: { fontSize: 22, color: '#c4c4c4', lineHeight: 22 },
-  city: { fontSize: 13, color: '#888', marginTop: 2 },
+  premiere: { borderTopWidth: 1, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
+  derniere: { borderBottomLeftRadius: 16, borderBottomRightRadius: 16 },
+  textes: { flex: 1, minWidth: 0 },
+  quand: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  pastille: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#b3402f' },
+  date: { fontSize: 13, lineHeight: 18, color: '#6a605b' },
+  dateNonLue: { fontWeight: '700', color: '#b3402f' },
+  histoire: { fontSize: 16, lineHeight: 22, fontWeight: '700', color: '#1a1a1a', marginTop: 2 },
+  lieu: { fontSize: 13, lineHeight: 18, color: '#6a605b', marginTop: 2 },
 });

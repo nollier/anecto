@@ -12,7 +12,7 @@ import { libelleJoker, semaineEnCours, semaineEnMots } from '../lib/serie';
  * « Série interrompue » seul ne dit pas quoi faire : les deux cas méritent
  * leur phrase. `affilée` est une locution invariable, elle ne s'accorde pas.
  */
-function libelleSerie(stats: Statistiques): string {
+export function libelleSerie(stats: Statistiques): string {
   if (stats.serie === 0) return "Série interrompue · reprends aujourd'hui";
   if (stats.serie === 1) return 'Premier jour';
   return `${stats.serie} jours d'affilée`;
