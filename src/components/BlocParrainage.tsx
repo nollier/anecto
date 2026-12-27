@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     letterSpacing: 2,
   },
-  valider: { backgroundColor: '#222', borderRadius: 10, paddingHorizontal: 16, justifyContent: 'center' },
+  valider: { backgroundColor: '#b3402f', borderRadius: 10, paddingHorizontal: 16, justifyContent: 'center' },
   validerInactif: { backgroundColor: '#bbb' },
   validerTexte: { color: '#fff', fontSize: 14, fontWeight: '600' },
 });

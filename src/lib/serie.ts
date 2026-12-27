@@ -50,3 +50,60 @@ export function libelleJoker(
     ? '1 joker en réserve : un jour manqué ne casse pas ta série.'
     : null;
 }
+
+/** `joker` : manqué mais pardonné. `attente` : aujourd'hui pas encore lu, ou à venir. */
+export type EtatJour = 'lu' | 'joker' | 'manque' | 'attente';
+
+export interface JourSemaine {
+  /** AAAA-MM-JJ */
+  date: string;
+  lettre: string;
+  nom: string;
+  etat: EtatJour;
+}
+
+const SEMAINE = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+
+/** Le lundi de la semaine en cours, au format AAAA-MM-JJ. */
+export function lundi(maintenant: Date = new Date()): string {
+  return dateLocale(maintenant, -((maintenant.getDay() + 6) % 7));
+}
+
+/**
+ * Les jours lus d'après l'historique. Comme dans `mes_statistiques`, seule une
+ * lecture faite le jour de l'envoi compte : rattraper ne répare pas la série.
+ */
+export function joursLus(lignes: { sent_on: string | null; read_at: string | null }[]): string[] {
+  return lignes
+    .filter((l) => l.sent_on && l.read_at && dateLocale(new Date(l.read_at)) === l.sent_on)
+    .map((l) => l.sent_on!);
+}
+
+/** Les sept jours, du lundi au dimanche. */
+export function semaineEnCours(
+  lus: string[],
+  joker: string | null | undefined,
+  maintenant: Date = new Date(),
+): JourSemaine[] {
+  const aujourdhui = dateLocale(maintenant);
+  const depuisLundi = (maintenant.getDay() + 6) % 7;
+  return SEMAINE.map((nom, i) => {
+    const date = dateLocale(maintenant, i - depuisLundi);
+    const etat: EtatJour = lus.includes(date)
+      ? 'lu'
+      : date === joker
+        ? 'joker'
+        : date < aujourdhui
+          ? 'manque'
+          : 'attente';
+    return { date, nom, lettre: nom[0].toUpperCase(), etat };
+  });
+}
+
+/** La semaine dite d'une phrase, pour un lecteur d'écran. */
+export function semaineEnMots(jours: JourSemaine[]): string {
+  const noms = (etat: EtatJour) => jours.filter((j) => j.etat === etat).map((j) => j.nom).join(', ');
+  const lus = noms('lu');
+  const joker = noms('joker');
+  return `Cette semaine, ${lus ? `lu : ${lus}` : 'rien de lu'}${joker ? `. Sauvé par le joker : ${joker}` : ''}.`;
+}

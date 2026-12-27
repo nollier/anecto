@@ -94,89 +94,136 @@ export function useTailleLecture(): Valeur {
 }
 
 /**
- * A- et A+, au-dessus du texte. Discrets, mais avec une zone de tap large :
- * on voit tout de suite que la lecture peut grossir, sans ouvrir les
- * réglages du téléphone. Désactivés aux deux bouts de l'échelle.
+ * Le bouton « Aa », au-dessus du texte : il ouvre A- et A+ juste dessous. On
+ * voit que la lecture peut grossir sans chercher dans les réglages du
+ * téléphone, et la ligne reste courte tant qu'on n'en a pas besoin.
  *
  * `children` : ce qui tient à gauche, sur la même ligne.
  */
-export default function ReglageTaille({ children }: { children?: React.ReactNode }) {
+export default function ReglageTaille({
+  children,
+  surCreme = false,
+}: {
+  children?: React.ReactNode;
+  /** Posé sur le bandeau crème des anecdotes sans photo. */
+  surCreme?: boolean;
+}) {
   const { indice, reduire, agrandir } = useTailleLecture();
-  const moinsActif = peutReduire(indice);
-  const plusActif = peutAgrandir(indice);
+  const [ouvert, setOuvert] = useState(false);
+  const taille = `Taille ${indice + 1} sur ${PALIERS.length}`;
 
   return (
-    <View style={styles.rang}>
-      {!!children && <View style={styles.gauche}>{children}</View>}
-      <TouchableOpacity
-        style={[styles.bouton, !moinsActif && styles.inactif]}
-        accessibilityRole="button"
-        accessibilityLabel="Réduire la taille du texte"
-        accessibilityState={{ disabled: !moinsActif }}
-        accessibilityHint={moinsActif ? `Taille ${indice + 1} sur ${PALIERS.length}` : 'Taille minimale'}
-        disabled={!moinsActif}
-        onPress={reduire}
-      >
-        <Text
-          style={[styles.lettre, !moinsActif && styles.lettreInactive]}
-          allowFontScaling={AUTORISER_POLICE_SYSTEME}
-          importantForAccessibility="no"
-          accessibilityElementsHidden
+    <>
+      <View style={styles.rang}>
+        <View style={styles.gauche}>{children}</View>
+        <TouchableOpacity
+          style={[styles.aa, surCreme && styles.surCreme, ouvert && styles.aaOuvert]}
+          accessibilityRole="button"
+          accessibilityLabel="Taille du texte"
+          accessibilityValue={{ text: taille }}
+          accessibilityState={{ expanded: ouvert }}
+          onPress={() => setOuvert((o) => !o)}
         >
-          A-
-        </Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={[styles.bouton, !plusActif && styles.inactif]}
-        accessibilityRole="button"
-        accessibilityLabel="Agrandir la taille du texte"
-        accessibilityState={{ disabled: !plusActif }}
-        accessibilityHint={plusActif ? `Taille ${indice + 1} sur ${PALIERS.length}` : 'Taille maximale'}
-        disabled={!plusActif}
-        onPress={agrandir}
+          <Text style={styles.lettre} maxFontSizeMultiplier={1.4}>
+            Aa
+          </Text>
+        </TouchableOpacity>
+      </View>
+      {ouvert && (
+        <View style={[styles.panneau, surCreme && styles.surCreme]}>
+          <Bouton
+            texte="A-"
+            libelle="Réduire la taille du texte"
+            actif={peutReduire(indice)}
+            onPress={reduire}
+            surCreme={surCreme}
+          />
+          <Text style={styles.taille} accessibilityLiveRegion="polite">
+            {taille}
+          </Text>
+          <Bouton
+            texte="A+"
+            libelle="Agrandir la taille du texte"
+            actif={peutAgrandir(indice)}
+            onPress={agrandir}
+            surCreme={surCreme}
+          />
+        </View>
+      )}
+    </>
+  );
+}
+
+function Bouton({
+  texte,
+  libelle,
+  actif,
+  onPress,
+  surCreme,
+}: {
+  texte: string;
+  libelle: string;
+  actif: boolean;
+  onPress: () => void;
+  surCreme: boolean;
+}) {
+  return (
+    <TouchableOpacity
+      style={[styles.bouton, surCreme && styles.boutonSurBlanc]}
+      accessibilityRole="button"
+      accessibilityLabel={libelle}
+      accessibilityState={{ disabled: !actif }}
+      disabled={!actif}
+      onPress={onPress}
+    >
+      <Text
+        style={[styles.lettre, !actif && styles.lettreInactive]}
+        allowFontScaling={AUTORISER_POLICE_SYSTEME}
       >
-        <Text
-          style={[styles.lettre, !plusActif && styles.lettreInactive]}
-          allowFontScaling={AUTORISER_POLICE_SYSTEME}
-          importantForAccessibility="no"
-          accessibilityElementsHidden
-        >
-          A+
-        </Text>
-      </TouchableOpacity>
-    </View>
+        {texte}
+      </Text>
+    </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
   attente: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#fff' },
-  rang: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    gap: 10,
-    marginBottom: 12,
-  },
+  rang: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, marginVertical: 6 },
   gauche: { flex: 1, minWidth: 0 },
-  // 48 pt : au-dessus du minimum de 44, et le bouton grandit encore avec
-  // la police système grâce au padding, sans hauteur figée.
-  bouton: {
+  aa: {
     minWidth: 48,
-    minHeight: 48,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    minHeight: 44,
+    paddingHorizontal: 10,
     borderRadius: 12,
-    backgroundColor: '#f3f1ef',
+    backgroundColor: '#faf6f1',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  inactif: { backgroundColor: '#f6f6f6' },
-  lettre: {
-    fontSize: 20,
-    lineHeight: 26,
-    fontWeight: '700',
-    color: '#1a1a1a',
+  surCreme: { backgroundColor: '#fff' },
+  aaOuvert: { backgroundColor: '#fbeeeb' },
+  panneau: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 8,
+    marginBottom: 12,
+    borderRadius: 14,
+    backgroundColor: '#faf6f1',
   },
-  lettreInactive: { color: '#c4c4c4' },
+  // 48 pt : au-dessus du minimum de 44, et le bouton grandit encore avec
+  // la police système grâce au padding, sans hauteur figée.
+  bouton: {
+    minWidth: 60,
+    minHeight: 48,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  boutonSurBlanc: { backgroundColor: '#faf6f1' },
+  taille: { flex: 1, textAlign: 'center', fontSize: 14, lineHeight: 20, color: '#6a605b' },
+  lettre: { fontSize: 19, lineHeight: 25, fontWeight: '700', color: '#1a1a1a' },
+  lettreInactive: { color: '#b9b2ab' },
 });

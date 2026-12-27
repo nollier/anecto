@@ -6,13 +6,13 @@ import {
   ActivityIndicator,
   ScrollView,
   TouchableOpacity,
-  Linking,
   RefreshControl,
   NativeSyntheticEvent,
   NativeScrollEvent,
   LayoutChangeEvent,
 } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
 import AvisAnecdote from '../components/AvisAnecdote';
 import PartageAnecdote from '../components/PartageAnecdote';
@@ -25,21 +25,17 @@ import { QuestionQuiz, ResultatQuiz, PartageResultatQuiz } from '../components/Q
 import { EtatQuiz, chargerEtatQuiz, passerQuiz, repondreQuiz } from '../lib/quiz';
 import { noter } from '../lib/mesure';
 import { t } from '../lib/textes';
-import {
-  AUTORISER_POLICE_SYSTEME,
-  PADDING_LECTURE,
-  mesureCorps,
-  mesureTitre,
-  texteDuTitre,
-} from '../lib/tailleLecture';
-import ReglageTaille, { useTailleLecture } from '../components/ReglageTaille';
+import { PADDING_LECTURE } from '../lib/tailleLecture';
+import ReglageTaille from '../components/ReglageTaille';
 import { alerteReseau, notifierErreurSession, planifierAvisMagasin, signalerSerie } from '../lib/avisMagasin';
-import ImageAnecdote from '../components/ImageAnecdote';
+import { PhotoEnTete, usePhoto } from '../components/ImageAnecdote';
+import { CorpsAnecdote, SourceAnecdote, TitreAnecdote } from '../components/TexteAnecdote';
+import { FinDeLecture, JokerEnJeu, LigneSerie } from '../components/Serie';
 import { usePlaceClavier } from '../components/usePlaceClavier';
 import { chargerAnecdoteVille2 } from '../lib/ville2';
 import { ongletsDuJour } from '../lib/ongletsVilles';
 import OngletsVilles, { SuiteVille2 } from '../components/OngletsVilles';
-import { libelleJoker } from '../lib/serie';
+import { joursLus, lundi } from '../lib/serie';
 import { libelleAnniversaire } from '../lib/anniversaire';
 import { nouveautesOuvertes } from '../lib/ouverture';
 import ChoixDemain from '../components/ChoixDemain';
@@ -102,32 +98,19 @@ function CarteVoisines({
   );
 }
 
-/**
- * Ce que dit la flamme.
- *
- * « 1 jour d'affilée » sonne comme un échec alors que c'est un début, et
- * « Série interrompue » seul ne dit pas quoi faire : les deux cas méritent
- * leur phrase. `affilée` est une locution invariable, elle ne s'accorde pas.
- */
-function libelleSerie(stats: Statistiques): string {
-  if (stats.serie === 0) return 'Série interrompue · reprends aujourd\'hui';
-  if (stats.serie === 1) return '🔥 Premier jour';
-
-  const base = `🔥 ${stats.serie} jours d'affilée`;
-  return stats.serie >= stats.record ? `${base} · ton record 🎉` : base;
-}
-
 /** Temps passé sur une anecdote affichée en entier, sans défilement, pour la tenir pour lue. */
 const DUREE_LECTURE_SANS_DEFILEMENT_MS = 20_000;
 
 export default function HomeScreen() {
   const navigation = useNavigation<any>();
-  const { indice } = useTailleLecture();
+  const insets = useSafeAreaInsets();
   const [anecdote, setAnecdote] = useState<Anecdote | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [profilConfigure, setProfilConfigure] = useState(true);
   const [stats, setStats] = useState<Statistiques | null>(null);
+  // Les jours lus de la semaine. Null : pas chargés, les pastilles attendent.
+  const [lus, setLus] = useState<string[] | null>(null);
   const [voisinage, setVoisinage] = useState<Voisinage | null>(null);
   const [villePrincipale, setVillePrincipale] = useState('');
   const [anecdoteVille2, setAnecdoteVille2] = useState<Anecdote | null>(null);
@@ -146,6 +129,8 @@ export default function HomeScreen() {
   const placeClavier = usePlaceClavier(enSaisie);
   const [userId, setUserId] = useState<string | null>(null);
   const [demandeNotif, setDemandeNotif] = useState(false);
+  // Change quand l'heure ou les canaux ont pu changer : la carte de demain les relit.
+  const [versionEnvoi, setVersionEnvoi] = useState(0);
   const [quiz, setQuiz] = useState<EtatQuiz>({ phase: 'aucun' });
   // Bas de la source dans le contenu défilant : l'atteindre, c'est avoir lu
   // l'anecdote en entier.
@@ -161,6 +146,8 @@ export default function HomeScreen() {
   const surVille2 = onglet === 'ville2' && !!anecdoteVille2;
   const affichee = surVille2 ? anecdoteVille2 : anecdote;
   const quizAffiche: EtatQuiz = surVille2 ? { phase: 'aucun' } : quiz;
+  // Demandée dès le quiz : elle est prête quand l'histoire s'ouvre.
+  const etatPhoto = usePhoto(affichee);
 
   async function lectureComplete() {
     if (surVille2 || !anecdote || !userId || quiz.phase === 'question' || luEnEntier.current === anecdote.id) return;
@@ -300,7 +287,12 @@ export default function HomeScreen() {
   }
 
   async function chargerStats(): Promise<Statistiques | null> {
-    const { data } = await supabase.rpc('mes_statistiques');
+    const [{ data }, semaine] = await Promise.all([
+      supabase.rpc('mes_statistiques'),
+      // La sécurité de la base ne rend que ses propres lignes.
+      supabase.from('user_anecdote_history').select('sent_on, read_at').gte('sent_on', lundi()),
+    ]);
+    if (semaine.data) setLus(joursLus(semaine.data));
     const mesures = (data as Statistiques[] | null)?.[0] ?? null;
     setStats(mesures);
     return mesures;
@@ -384,10 +376,6 @@ export default function HomeScreen() {
     setQuiz({ phase: 'aucun' });
   }
 
-  function ouvrirSource() {
-    if (affichee?.source_url) Linking.openURL(affichee.source_url);
-  }
-
   if (loading) {
     return (
       <View style={styles.center}>
@@ -452,7 +440,7 @@ export default function HomeScreen() {
     return (
       <ScrollView
         style={styles.container}
-        contentContainerStyle={onglets ? [styles.content, styles.contenuVide] : styles.center}
+        contentContainerStyle={onglets ? styles.contenuVide : styles.center}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadTodayAnecdote(); }} />
         }
@@ -463,199 +451,154 @@ export default function HomeScreen() {
     );
   }
 
-  const ouvertes = nouveautesOuvertes();
-  const joker = ouvertes && stats ? libelleJoker(stats) : null;
-  const anniversaire = ouvertes ? libelleAnniversaire(affichee) : null;
+  const anniversaire = nouveautesOuvertes() ? libelleAnniversaire(affichee) : null;
   const voisine = surVille2 ? null : libelleVoisine(affichee, voisinage);
   const choixAffiche = surVille2 ? choixVille2 : choix;
   const garderChoix = (id: string) =>
     (surVille2 ? setChoixVille2 : setChoix)((c) => c && { ...c, choisie: id });
 
-  return (
-    <ScrollView
-      ref={scrollRef}
-      style={styles.container}
-      // La place du clavier n'existe que pendant la saisie : voir
-      // usePlaceClavier. Ni `automaticallyAdjustKeyboardInsets`, qui laissait
-      // un vide sous l'accueil, ni KeyboardAvoidingView, trop court de la
-      // hauteur de la barre d'onglets.
-      contentContainerStyle={[styles.content, { paddingBottom: MARGE_BAS + placeClavier }]}
-      keyboardShouldPersistTaps="handled"
-      // Referme le clavier au glissement : sur un texte long, on veut souvent
-      // relire l'anecdote pendant qu'on rédige sa correction.
-      keyboardDismissMode="interactive"
-      onScroll={surDefilement}
-      scrollEventThrottle={250}
-      onLayout={(e: LayoutChangeEvent) => {
-        hauteurVisible.current = e.nativeEvent.layout.height;
-        verifierSourceVisible();
-      }}
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadTodayAnecdote(); }} />
-      }
-    >
-      {/* La série se lit avant l'anecdote : c'est ce qu'on vient vérifier en
-          ouvrant l'app, plus encore que le texte du jour. Discrète malgré
-          tout — Anecto est un rituel de lecture, pas un tableau de bord. */}
-      {!!stats && (stats.serie > 0 || stats.total_lues > 0) && (
-        <View style={styles.serieBloc}>
-          <View style={styles.serieRow}>
-            <Text style={[styles.serie, stats.serie === 0 && styles.serieCassee]}>
-              {libelleSerie(stats)}
-            </Text>
-            {stats.serie > 0 && stats.record > stats.serie && (
-              <Text style={styles.record}>record {stats.record}</Text>
-            )}
-          </View>
-          {!!joker && <Text style={styles.joker}>{joker}</Text>}
+  const question = quizAffiche.phase === 'question';
+  const { photo } = etatPhoto;
+  // Clé distincte de celle du texte, son voisin : deux enfants de même clé se doublent.
+  const blocPhoto = photo && <PhotoEnTete key={`photo-${affichee.id}`} {...etatPhoto} photo={photo} />;
+  // Le jour d'un Vrai ou faux, la photo attend la réponse, puis la suit.
+  const photoEnHaut = quizAffiche.phase === 'aucun' ? blocPhoto : null;
+  // Sans photo, un bandeau crème ouvre la page à sa place.
+  const bandeau = !photo && !question;
 
-          {/* La relance n'existe que s'il reste quelque chose à rattraper.
-              Sans retard, l'écran est exactement celui d'avant. */}
-          {stats.non_lues > 0 ? (
-            <TouchableOpacity
-              style={styles.relance}
-              accessibilityRole="button"
-              onPress={ouvrirNonLues}
-            >
-              <Text style={styles.relanceTexte}>
-                {stats.non_lues} anecdote{stats.non_lues > 1 ? 's' : ''} t'attend
-                {stats.non_lues > 1 ? 'ent' : ''}
-              </Text>
-              <Text style={styles.relanceChevron}>›</Text>
-            </TouchableOpacity>
-          ) : (
-            stats.total_lues > 0 && (
-              <Text style={styles.ajour}>
-                <Text style={styles.ajourFort}>
-                  {stats.total_lues} anecdote{stats.total_lues > 1 ? 's' : ''} lue
-                  {stats.total_lues > 1 ? 's' : ''}
-                </Text>
-                , aucune oubliée.
-              </Text>
-            )
+  return (
+    // La zone de l'heure et de la batterie reste unie : posée sur une photo,
+    // elle serait illisible une fois sur deux.
+    <View
+      style={[styles.container, { paddingTop: insets.top }, bandeau && !onglets && styles.creme]}
+    >
+      <ScrollView
+        ref={scrollRef}
+        style={styles.defilement}
+        // La place du clavier n'existe que pendant la saisie : voir
+        // usePlaceClavier. Ni `automaticallyAdjustKeyboardInsets`, qui laissait
+        // un vide sous l'accueil, ni KeyboardAvoidingView, trop court de la
+        // hauteur de la barre d'onglets.
+        contentContainerStyle={[styles.content, { paddingBottom: MARGE_BAS + placeClavier }]}
+        keyboardShouldPersistTaps="handled"
+        // Referme le clavier au glissement : sur un texte long, on veut souvent
+        // relire l'anecdote pendant qu'on rédige sa correction.
+        keyboardDismissMode="interactive"
+        onScroll={surDefilement}
+        scrollEventThrottle={250}
+        onLayout={(e: LayoutChangeEvent) => {
+          hauteurVisible.current = e.nativeEvent.layout.height;
+          verifierSourceVisible();
+        }}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadTodayAnecdote(); }} />
+        }
+      >
+        {/* Tout en haut : on voit d'emblée qu'il y a deux histoires. */}
+        {!!onglets && <View style={styles.onglets}>{onglets}</View>}
+        {photoEnHaut}
+
+        <View style={bandeau && styles.bandeau}>
+          {/* « Aa » reste au-dessus du quiz comme du texte : il ne saute pas
+              quand la question se termine. */}
+          <ReglageTaille surCreme={bandeau}>
+            {!!stats && (stats.serie > 0 || stats.total_lues > 0) && (
+              <LigneSerie stats={stats} onRattraper={ouvrirNonLues} />
+            )}
+          </ReglageTaille>
+          {!!stats && <JokerEnJeu stats={stats} />}
+
+          {/* Une fois par an, sous la série : ouvert ou écarté, il s'en va. */}
+          {!!bilan && <BilanAnnee bilan={bilan} onFerme={() => setBilan(null)} />}
+
+          {/* L'accord se demande en haut, mais sous la série : il ne doit pas
+              passer avant ce qu'on vient chercher en ouvrant l'app. */}
+          {proposerVoisines(voisinage) && <CarteVoisines voisinage={voisinage!} onRepondre={repondre} />}
+
+          {!question && (
+            // Une histoire par ville : changer d'onglet repart d'un bloc neuf.
+            <React.Fragment key={affichee.id}>
+              {quizAffiche.phase === 'resultat' && (
+                <>
+                  <ResultatQuiz
+                    anecdote={affichee}
+                    juste={quizAffiche.juste}
+                    scores={quizAffiche.scores}
+                    lecteurs={quizAffiche.lecteurs}
+                  />
+                  {!!blocPhoto && <View style={styles.photoApresQuiz}>{blocPhoto}</View>}
+                </>
+              )}
+              {/* Une anecdote d'une voisine le dit avant le titre : le lecteur
+                  sait toujours où il est. */}
+              {!!voisine && <Text style={styles.voisineLibelle}>📍 {voisine}</Text>}
+              {!!anniversaire && <Text style={styles.anniversaire}>{anniversaire}</Text>}
+              <TitreAnecdote anecdote={affichee} avecPhoto={!!photo} />
+            </React.Fragment>
           )}
         </View>
-      )}
 
-      {/* Une fois par an, sous la série : ouvert ou écarté, il s'en va. */}
-      {!!bilan && <BilanAnnee bilan={bilan} onFerme={() => setBilan(null)} />}
-
-      {/* L'accord se demande en haut, mais sous la série : il ne doit pas
-          passer avant ce qu'on vient chercher en ouvrant l'app. */}
-      {proposerVoisines(voisinage) && <CarteVoisines voisinage={voisinage!} onRepondre={repondre} />}
-
-      {/* Juste au-dessus de l'histoire : on voit d'emblée qu'il y en a deux. */}
-      {onglets}
-
-      {/* Une anecdote d'une voisine le dit avant tout le reste : le lecteur
-          sait toujours où il est. */}
-      {!!voisine && <Text style={styles.voisineLibelle}>📍 {voisine}</Text>}
-
-      {/* A- / A+ restent au-dessus du quiz comme du texte : le lecteur les
-          voit tout de suite, et ils ne sautent pas quand la question se termine. */}
-      <ReglageTaille>
-        {/* L'onglet dit déjà la ville : il ne reste que l'époque, sur la même
-            ligne pour ne pas repousser le texte. */}
-        {!!onglets && quizAffiche.phase !== 'question' && !!affichee.period && (
-          <Text style={[styles.eyebrow, styles.epoque]}>📖 {affichee.period}</Text>
-        )}
-      </ReglageTaille>
-
-      {/* Le quiz, quand il y en a un, passe avant le texte : l'anecdote donne
-          ensuite l'explication. */}
-      {quizAffiche.phase === 'question' ? (
-        <QuestionQuiz anecdote={affichee} onRepondre={repondreAuQuiz} onPasser={passerLeQuiz} />
-      ) : (
-      // Une histoire par ville : changer d'onglet repart d'un bloc neuf.
-      <React.Fragment key={affichee.id}>
-      {quizAffiche.phase === 'resultat' && (
-        <ResultatQuiz
-          anecdote={affichee}
-          juste={quizAffiche.juste}
-          scores={quizAffiche.scores}
-          lecteurs={quizAffiche.lecteurs}
-        />
-      )}
-
-      {!onglets && (
-        <Text style={styles.eyebrow}>
-          📖 Anecdote du jour · {affichee.city}
-          {affichee.period ? ` · ${affichee.period}` : ''}
-        </Text>
-      )}
-      {!!anniversaire && <Text style={styles.anniversaire}>{anniversaire}</Text>}
-      {/* L'accroche porte le titre à l'écran. `title` reste l'étiquette courte
-          de la notification — les anecdotes générées avant l'accroche n'en ont
-          pas, d'où le repli. Les deux suivent le même palier. */}
-      <Text
-        style={[styles.title, mesureTitre(indice)]}
-        allowFontScaling={AUTORISER_POLICE_SYSTEME}
-      >
-        {texteDuTitre(affichee)}
-      </Text>
-      <Text
-        style={[styles.body, mesureCorps(indice)]}
-        allowFontScaling={AUTORISER_POLICE_SYSTEME}
-        textBreakStrategy="highQuality"
-      >
-        {affichee.body}
-      </Text>
-
-      {/* En fin de texte, et seulement s'il y a une photo publiée : la photo
-          donne envie de descendre, donc de lire. Pendant le quiz le fragment
-          entier est masqué : l'image ne donne pas la réponse. */}
-      <ImageAnecdote anecdote={affichee} />
-
-      {/* La source cliquable est ce qui rend « vérifiée » contrôlable par le
-          lecteur, au lieu d'être une promesse à croire sur parole. */}
-      <View onLayout={(e: LayoutChangeEvent) => {
-        finDuTexte.current = e.nativeEvent.layout.y + e.nativeEvent.layout.height;
-        verifierSourceVisible();
-      }}>
-        {affichee.source_url ? (
-          <TouchableOpacity onPress={ouvrirSource} accessibilityRole="link">
-            <Text style={styles.sourceLink}>Source : {affichee.source} ↗</Text>
-          </TouchableOpacity>
+        {/* Le quiz, quand il y en a un, passe avant le texte : l'anecdote donne
+            ensuite l'explication. */}
+        {question ? (
+          <QuestionQuiz anecdote={affichee} onRepondre={repondreAuQuiz} onPasser={passerLeQuiz} />
         ) : (
-          <Text style={styles.source}>Source : {affichee.source}</Text>
+          <React.Fragment key={affichee.id}>
+            <CorpsAnecdote corps={affichee.body} />
+
+            {/* Enfant direct du défilement : `layout.y` se mesure depuis le
+                haut du contenu, et dit où finit la lecture. */}
+            <View
+              onLayout={(e: LayoutChangeEvent) => {
+                finDuTexte.current = e.nativeEvent.layout.y + e.nativeEvent.layout.height;
+                verifierSourceVisible();
+              }}
+            >
+              <SourceAnecdote anecdote={affichee} photo={photo} />
+            </View>
+
+            {!!stats && <FinDeLecture stats={stats} lus={lus} />}
+
+            {quizAffiche.phase === 'resultat' && (
+              <PartageResultatQuiz anecdote={affichee} juste={quizAffiche.juste} />
+            )}
+
+            {/* L'histoire est finie, et l'onglet de l'autre ville est loin en haut. */}
+            {anecdoteVille2 && !surVille2 && ville2Lue !== anecdoteVille2.id && (
+              <SuiteVille2 anecdote={anecdoteVille2} onOuvrir={() => montrerVille('ville2')} />
+            )}
+
+            {/* C'est aussi le moment de donner envie de demain. */}
+            {!!choixAffiche && (
+              <ChoixDemain
+                choix={choixAffiche}
+                pour={surVille2 ? 'ville2' : 'principale'}
+                onChoisie={garderChoix}
+                versionEnvoi={versionEnvoi}
+              />
+            )}
+
+            <PartageAnecdote anecdote={affichee} />
+
+            {/* Le vote n'est pas réservé au jour de l'envoi : le même bloc sert à
+                la relecture depuis l'historique, et n'apparaît que si rien n'a
+                encore été dit sur cette anecdote. */}
+            <AvisAnecdote anecdote={affichee} scrollRef={scrollRef} onSaisie={setEnSaisie} />
+          </React.Fragment>
         )}
-      </View>
 
-      {/* Le partage vient après la source, jamais avant : ce qu'on transmet à
-          un proche, c'est l'anecdote et sa preuve, dans cet ordre. */}
-      {quizAffiche.phase === 'resultat' && <PartageResultatQuiz anecdote={affichee} juste={quizAffiche.juste} />}
-
-      {/* L'histoire est finie, et l'onglet de l'autre ville est loin en haut. */}
-      {anecdoteVille2 && !surVille2 && ville2Lue !== anecdoteVille2.id && (
-        <SuiteVille2 anecdote={anecdoteVille2} onOuvrir={() => montrerVille('ville2')} />
-      )}
-
-      {/* C'est aussi le moment de donner envie de demain. */}
-      {!!choixAffiche && (
-        <ChoixDemain
-          choix={choixAffiche}
-          pour={surVille2 ? 'ville2' : 'principale'}
-          onChoisie={garderChoix}
-        />
-      )}
-
-      <PartageAnecdote anecdote={affichee} />
-
-      {/* Le vote n'est pas réservé au jour de l'envoi : le même bloc sert à
-          la relecture depuis l'historique, et n'apparaît que si rien n'a
-          encore été dit sur cette anecdote. */}
-      <AvisAnecdote anecdote={affichee} scrollRef={scrollRef} onSaisie={setEnSaisie} />
-      </React.Fragment>
-      )}
-
-      {demandeNotif && userId && anecdote && (
-        <DemandeNotifications
-          userId={userId}
-          ville={anecdote.city}
-          onFerme={() => setDemandeNotif(false)}
-        />
-      )}
-    </ScrollView>
+        {demandeNotif && userId && anecdote && (
+          <DemandeNotifications
+            userId={userId}
+            ville={anecdote.city}
+            onFerme={() => {
+              setDemandeNotif(false);
+              setVersionEnvoi((v) => v + 1);
+            }}
+          />
+        )}
+      </ScrollView>
+    </View>
   );
 }
 
@@ -663,34 +606,22 @@ const MARGE_BAS = 40;
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff' },
-  content: { padding: PADDING_LECTURE, paddingTop: 60 },
-  center: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
-  contenuVide: { flexGrow: 1 },
-  videSousOnglets: { flexGrow: 1, justifyContent: 'center', alignItems: 'center' },
-  serieBloc: { marginBottom: 14, alignItems: 'flex-start' },
-  serieRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10, alignSelf: 'stretch' },
-  serie: { flex: 1, fontSize: 14, fontWeight: '700', color: '#b3402f' },
-  // Une série cassée n'est pas une alerte : elle perd la couleur, pas la place.
-  serieCassee: { color: '#888' },
-  record: { fontSize: 12, color: '#aaa' },
-  joker: { marginTop: 4, fontSize: 13, color: '#666' },
-  relance: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 8,
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    backgroundColor: '#fbeeeb',
+  creme: { backgroundColor: '#faf6f1' },
+  defilement: { flex: 1 },
+  // Le fond blanc couvre l'écran même sous un texte court.
+  content: { flexGrow: 1, paddingHorizontal: PADDING_LECTURE, backgroundColor: '#fff' },
+  onglets: { paddingTop: 4 },
+  bandeau: {
+    marginHorizontal: -PADDING_LECTURE,
+    paddingHorizontal: PADDING_LECTURE,
+    paddingBottom: 6,
+    marginBottom: 20,
+    backgroundColor: '#faf6f1',
   },
-  relanceTexte: { fontSize: 13, fontWeight: '600', color: '#b3402f' },
-  relanceChevron: { fontSize: 15, lineHeight: 15, color: '#b3402f' },
-  // Un état permanent doit être discret : une ligne grise, pas un encadré.
-  ajour: { marginTop: 8, fontSize: 13, color: '#888' },
-  ajourFort: { color: '#1a1a1a', fontWeight: '600' },
-  eyebrow: { fontSize: 13, color: '#888', marginBottom: 8, fontWeight: '600' },
-  epoque: { marginBottom: 0 },
+  photoApresQuiz: { marginBottom: 18 },
+  center: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
+  contenuVide: { flexGrow: 1, padding: PADDING_LECTURE, paddingTop: 60 },
+  videSousOnglets: { flexGrow: 1, justifyContent: 'center', alignItems: 'center' },
   anniversaire: { fontSize: 14, lineHeight: 20, color: '#b3402f', marginBottom: 8, fontWeight: '700' },
   voisineLibelle: { fontSize: 13, color: '#b3402f', fontWeight: '700', marginBottom: 4 },
   voisinesCarte: {
@@ -705,25 +636,12 @@ const styles = StyleSheet.create({
   voisinesTitre: { fontSize: 16, fontWeight: '700', color: '#1a1a1a', marginBottom: 6 },
   voisinesTexte: { fontSize: 14, color: '#444', lineHeight: 20 },
   voisinesBoutons: { flexDirection: 'row', gap: 10, marginTop: 14 },
-  voisinesOui: { backgroundColor: '#222', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 8 },
+  voisinesOui: { backgroundColor: '#b3402f', paddingVertical: 10, paddingHorizontal: 16, borderRadius: 8 },
   voisinesOuiTexte: { color: '#fff', fontSize: 14, fontWeight: '600' },
   voisinesNon: { paddingVertical: 10, paddingHorizontal: 12 },
   voisinesNonTexte: { color: '#666', fontSize: 14, fontWeight: '600' },
-  // Taille et interligne viennent du palier de lecture (`mesureTitre`).
-  title: { fontWeight: '700', marginBottom: 18, color: '#1a1a1a' },
-  // Justifié, comme un texte imprimé. Sur une colonne étroite, la justification
-  // creuse des rivières de blanc si le moteur coupe les lignes au plus court :
-  // `textBreakStrategy` en « highQuality » lui fait au contraire optimiser le
-  // paragraphe entier. Sans ce réglage, Android justifie moins bien qu'il
-  // n'aligne à gauche. L'interligne suit le palier (`mesureCorps`).
-  body: {
-    color: '#333',
-    textAlign: 'justify',
-  },
-  source: { fontSize: 12, color: '#999', marginTop: 16, fontStyle: 'italic' },
-  sourceLink: { fontSize: 12, color: '#007AFF', marginTop: 16 },
   emptyTitle: { fontSize: 20, fontWeight: '700', marginBottom: 12, color: '#1a1a1a' },
   emptyText: { fontSize: 16, textAlign: 'center', color: '#666', lineHeight: 22 },
-  cta: { backgroundColor: '#222', paddingVertical: 14, paddingHorizontal: 28, borderRadius: 10, marginTop: 24 },
+  cta: { backgroundColor: '#b3402f', paddingVertical: 14, paddingHorizontal: 28, borderRadius: 14, marginTop: 24 },
   ctaText: { color: '#fff', fontSize: 16, fontWeight: '600' },
 });

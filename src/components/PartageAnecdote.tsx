@@ -9,9 +9,12 @@ import {
   ActivityIndicator,
   useWindowDimensions,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { captureRef } from 'react-native-view-shot';
 import { partagerAnecdote, partagerImage } from '../lib/partage';
 import { monCodeParrainage } from '../lib/parrainage';
+import { deLaVille } from '../lib/ongletsVilles';
+import { t } from '../lib/textes';
 import { Anecdote } from '../types';
 
 /** Format d'une story : 9:16, capturé en 1080 × 1920. */
@@ -76,25 +79,16 @@ const Carte = React.forwardRef<View, { anecdote: Anecdote }>(({ anecdote }, ref)
   );
 });
 
-/** Taille de la miniature dans le bloc : la carte réelle, réduite. */
-const ECHELLE_MINIATURE = 0.24;
-
 /**
- * Le bloc « Soutiens Anecto » qui clôt chaque anecdote.
+ * Partager l'anecdote qu'on vient de lire.
  *
- * Anecto n'a ni publicité ni abonnement : ce sont les lecteurs qui le font
- * connaître, d'où un appel franc plutôt que deux boutons discrets. La
- * miniature est la carte elle-même, réduite : le lecteur voit ce qu'il va
- * envoyer, le bouton peut donc partager sans passer par un aperçu. Toucher la
- * miniature l'ouvre en grand pour qui veut la lire avant.
- *
- * Le texte reste proposé en second : il convient à une messagerie, entre
- * proches, et c'est lui qui porte les liens vers les magasins.
+ * Le texte d'abord : il convient à une messagerie, entre proches, et c'est lui
+ * qui porte les liens vers les magasins. L'image vient en second, pour les
+ * stories, et s'ouvre en grand avant de partir.
  */
 export default function PartageAnecdote({ anecdote }: { anecdote: Anecdote }) {
   const [apercu, setApercu] = useState(false);
   const [capture, setCapture] = useState(false);
-  const refMiniature = useRef<View>(null);
   const refApercu = useRef<View>(null);
   const { width, height } = useWindowDimensions();
 
@@ -109,11 +103,11 @@ export default function PartageAnecdote({ anecdote }: { anecdote: Anecdote }) {
   // touche pas la capture.
   const echelle = Math.min(1, (width - 48) / LARGEUR, (height - 220) / HAUTEUR);
 
-  async function partager(ref: React.RefObject<View | null>) {
+  async function partager() {
     if (capture) return;
     setCapture(true);
     try {
-      const uri = await captureRef(ref, {
+      const uri = await captureRef(refApercu, {
         format: 'png',
         width: 1080,
         height: 1920,
@@ -131,39 +125,22 @@ export default function PartageAnecdote({ anecdote }: { anecdote: Anecdote }) {
   return (
     <>
       <View style={styles.bloc}>
-        <View style={styles.haut}>
-          <TouchableOpacity
-            accessibilityRole="imagebutton"
-            accessibilityLabel="Voir l'image en grand"
-            onPress={() => setApercu(true)}
-            style={styles.miniature}
-          >
-            <Reduite echelle={ECHELLE_MINIATURE}>
-              <Carte ref={refMiniature} anecdote={anecdote} />
-            </Reduite>
-          </TouchableOpacity>
-          <View style={styles.appel}>
-            <Text style={styles.titre}>Soutiens Anecto en partageant cette anecdote</Text>
-            <Text style={styles.sousTitre}>
-              Chaque partage fait découvrir Anecto à quelqu'un de plus. Merci !
-            </Text>
-          </View>
-        </View>
-
         <TouchableOpacity
           style={styles.principal}
           accessibilityRole="button"
-          onPress={() => partager(refMiniature)}
-          disabled={capture}
+          onPress={() => partagerAnecdote(anecdote)}
         >
-          {capture && !apercu ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.principalTexte}>Partager l'image</Text>
-          )}
+          <Ionicons name="paper-plane-outline" size={20} color="#fff" />
+          <Text style={styles.principalTexte}>
+            {t('partage.envoyer', { deVille: deLaVille(anecdote.city) })}
+          </Text>
         </TouchableOpacity>
-        <TouchableOpacity accessibilityRole="button" onPress={() => partagerAnecdote(anecdote)}>
-          <Text style={styles.secondaire}>↗ ou envoyer le texte</Text>
+        <TouchableOpacity
+          style={styles.secondaire}
+          accessibilityRole="button"
+          onPress={() => setApercu(true)}
+        >
+          <Text style={styles.secondaireTexte}>{t('partage.image')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -180,7 +157,7 @@ export default function PartageAnecdote({ anecdote }: { anecdote: Anecdote }) {
 
           <TouchableOpacity
             style={[styles.principal, styles.principalApercu]}
-            onPress={() => partager(refApercu)}
+            onPress={partager}
             disabled={capture}
           >
             {capture ? (
@@ -246,41 +223,23 @@ const carte = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
-  // Mêmes crème et rouge brique que la carte : le bloc annonce l'image qu'il
-  // envoie.
-  bloc: {
-    marginTop: 24,
-    padding: 16,
-    borderRadius: 16,
-    backgroundColor: '#faf6f1',
-    borderWidth: 1,
-    borderColor: '#ece4da',
-  },
-  haut: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 14 },
-  miniature: {
-    borderRadius: 6,
-    overflow: 'hidden',
-    transform: [{ rotate: '-4deg' }],
-    shadowColor: '#3c1e14',
-    shadowOpacity: 0.18,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
-    backgroundColor: '#faf6f1',
-  },
-  appel: { flex: 1, minWidth: 0 },
-  titre: { fontFamily: serif, fontSize: 18, lineHeight: 23, color: '#161514' },
-  sousTitre: { fontSize: 13, lineHeight: 18, color: '#6d635e', marginTop: 6 },
+  bloc: { marginTop: 28 },
   principal: {
-    backgroundColor: '#a8402f',
-    paddingVertical: 13,
-    borderRadius: 11,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
     alignSelf: 'stretch',
+    minHeight: 54,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    backgroundColor: '#b3402f',
   },
   principalApercu: { marginTop: 24 },
-  principalTexte: { color: '#fff', fontSize: 15, fontWeight: '700' },
-  secondaire: { textAlign: 'center', color: '#a8402f', fontSize: 13.5, fontWeight: '600', marginTop: 12 },
+  principalTexte: { flexShrink: 1, color: '#fff', fontSize: 16, lineHeight: 22, fontWeight: '700', textAlign: 'center' },
+  secondaire: { minHeight: 46, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
+  secondaireTexte: { color: '#b3402f', fontSize: 15, lineHeight: 21, fontWeight: '700' },
   modale: {
     flex: 1,
     alignItems: 'center',

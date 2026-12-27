@@ -1,20 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, Linking } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useRoute, RouteProp } from '@react-navigation/native';
 import { supabase } from '../lib/supabase';
 import AvisAnecdote from '../components/AvisAnecdote';
 import PartageAnecdote from '../components/PartageAnecdote';
 import { usePlaceClavier } from '../components/usePlaceClavier';
 import { Anecdote } from '../types';
-import {
-  AUTORISER_POLICE_SYSTEME,
-  PADDING_LECTURE,
-  mesureCorps,
-  mesureTitre,
-  texteDuTitre,
-} from '../lib/tailleLecture';
-import ReglageTaille, { useTailleLecture } from '../components/ReglageTaille';
-import ImageAnecdote from '../components/ImageAnecdote';
+import { PADDING_LECTURE } from '../lib/tailleLecture';
+import ReglageTaille from '../components/ReglageTaille';
+import { PhotoEnTete, usePhoto } from '../components/ImageAnecdote';
+import { CorpsAnecdote, SourceAnecdote, TitreAnecdote } from '../components/TexteAnecdote';
 
 /**
  * Relecture d'une anecdote déjà lue, ouverte depuis l'historique.
@@ -33,7 +28,8 @@ type ParamsAnecdote = {
 export default function AnecdoteScreen() {
   const { params } = useRoute<RouteProp<ParamsAnecdote, 'Anecdote'>>();
   const { anecdote, luLe } = params;
-  const { indice } = useTailleLecture();
+  const etatPhoto = usePhoto(anecdote);
+  const { photo } = etatPhoto;
   const scrollRef = useRef<ScrollView>(null);
   const [enSaisie, setEnSaisie] = useState(false);
   const placeClavier = usePlaceClavier(enSaisie);
@@ -50,10 +46,6 @@ export default function AnecdoteScreen() {
       });
   }, [anecdote.id]);
 
-  function ouvrirSource() {
-    if (anecdote.source_url) Linking.openURL(anecdote.source_url);
-  }
-
   return (
     <ScrollView
       ref={scrollRef}
@@ -63,45 +55,25 @@ export default function AnecdoteScreen() {
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="interactive"
     >
-      <ReglageTaille />
-      <Text style={styles.eyebrow}>
-        {anecdote.city}
-        {anecdote.period ? ` · ${anecdote.period}` : ''}
-        {luLe
-          ? ` · lue le ${new Date(luLe).toLocaleDateString('fr-FR', {
-              day: 'numeric',
-              month: 'long',
-              year: 'numeric',
-            })}`
-          : ''}
-      </Text>
-
-      {/* Comme sur l'écran du jour : l'accroche porte le titre, avec repli sur
-          l'étiquette courte pour les anecdotes d'avant l'accroche. */}
-      <Text
-        style={[styles.title, mesureTitre(indice)]}
-        allowFontScaling={AUTORISER_POLICE_SYSTEME}
-      >
-        {texteDuTitre(anecdote)}
-      </Text>
-      <Text
-        style={[styles.body, mesureCorps(indice)]}
-        allowFontScaling={AUTORISER_POLICE_SYSTEME}
-        textBreakStrategy="highQuality"
-      >
-        {anecdote.body}
-      </Text>
-
-      {/* Comme à l'accueil : la photo en fin de texte, avant la source. */}
-      <ImageAnecdote key={anecdote.id} anecdote={anecdote} />
-
-      {anecdote.source_url ? (
-        <TouchableOpacity onPress={ouvrirSource} accessibilityRole="link">
-          <Text style={styles.sourceLink}>Source : {anecdote.source} ↗</Text>
-        </TouchableOpacity>
-      ) : (
-        <Text style={styles.source}>Source : {anecdote.source}</Text>
-      )}
+      {!!photo && <PhotoEnTete {...etatPhoto} photo={photo} />}
+      <View style={!photo && styles.bandeau}>
+        <ReglageTaille surCreme={!photo} />
+        <TitreAnecdote
+          anecdote={anecdote}
+          avecPhoto={!!photo}
+          complement={
+            luLe
+              ? `lue le ${new Date(luLe).toLocaleDateString('fr-FR', {
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                })}`
+              : undefined
+          }
+        />
+      </View>
+      <CorpsAnecdote corps={anecdote.body} />
+      <SourceAnecdote anecdote={anecdote} photo={photo} />
 
       {/* Même geste qu'à l'accueil : une anecdote relue se partage aussi bien
           qu'une anecdote du jour, et c'est souvent en la relisant qu'on pense
@@ -121,13 +93,12 @@ const MARGE_BAS = 48;
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff' },
-  content: { padding: PADDING_LECTURE },
-  eyebrow: { fontSize: 13, color: '#888', marginBottom: 8, fontWeight: '600' },
-  title: { fontWeight: '700', marginBottom: 18, color: '#1a1a1a' },
-  // Justifié comme sur l'écran du jour : une anecdote relue doit se présenter
-  // exactement comme à sa première lecture. Taille et interligne suivent le
-  // même palier.
-  body: { color: '#333', textAlign: 'justify' },
-  source: { fontSize: 12, color: '#999', marginTop: 20, fontStyle: 'italic' },
-  sourceLink: { fontSize: 12, color: '#007AFF', marginTop: 20 },
+  content: { paddingHorizontal: PADDING_LECTURE },
+  bandeau: {
+    marginHorizontal: -PADDING_LECTURE,
+    paddingHorizontal: PADDING_LECTURE,
+    paddingBottom: 6,
+    marginBottom: 20,
+    backgroundColor: '#faf6f1',
+  },
 });

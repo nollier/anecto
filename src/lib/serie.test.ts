@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dateLocale, libelleJoker } from './serie.ts';
+import { dateLocale, joursLus, libelleJoker, lundi, semaineEnCours, semaineEnMots } from './serie.ts';
 
 // Jeudi 5 mars 2026.
 const JEUDI = new Date(2026, 2, 5, 9, 30);
@@ -41,4 +41,36 @@ test('série à zéro, ou base sans le joker : rien', () => {
 
 test('dateLocale passe les mois', () => {
   assert.equal(dateLocale(new Date(2026, 2, 1), -1), '2026-02-28');
+});
+
+// Un dimanche, le jour où une semaine qui commencerait le dimanche se tromperait.
+const dimanche = new Date(2026, 11, 27, 13, 0);
+
+test('la semaine va du lundi au dimanche', () => {
+  assert.equal(lundi(dimanche), '2026-12-21');
+  assert.equal(lundi(new Date(2026, 11, 28, 0, 5)), '2026-12-28');
+  const jours = semaineEnCours([], null, dimanche);
+  assert.equal(jours.map((j) => j.lettre).join(''), 'LMMJVSD');
+  assert.equal(jours[6].date, '2026-12-27');
+});
+
+test('lu, sauvé par le joker, manqué, à venir', () => {
+  const vendredi = new Date(2026, 11, 25, 9, 0);
+  const jours = semaineEnCours(['2026-12-21', '2026-12-22', '2026-12-24'], '2026-12-23', vendredi);
+  assert.deepEqual(jours.map((j) => j.etat), ['lu', 'lu', 'joker', 'lu', 'attente', 'attente', 'attente']);
+  assert.equal(semaineEnCours([], null, vendredi)[0].etat, 'manque');
+  assert.equal(semaineEnMots(jours), 'Cette semaine, lu : lundi, mardi, jeudi. Sauvé par le joker : mercredi.');
+});
+
+test('une anecdote rattrapée plus tard ne compte pas comme un jour lu', () => {
+  const lu = (jour: number, heure = 21) => new Date(2026, 11, jour, heure).toISOString();
+  assert.deepEqual(
+    joursLus([
+      { sent_on: '2026-12-21', read_at: lu(21) },
+      { sent_on: '2026-12-22', read_at: lu(24) },
+      { sent_on: '2026-12-23', read_at: null },
+      { sent_on: null, read_at: lu(23) },
+    ]),
+    ['2026-12-21'],
+  );
 });

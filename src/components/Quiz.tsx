@@ -61,7 +61,7 @@ export function QuestionQuiz({
       ) : (
         <View style={[styles.boutons, empiler && styles.boutonsEmpiles]}>
           <TouchableOpacity
-            style={[styles.bouton, styles.vrai, empiler ? styles.boutonEmpile : styles.boutonRange]}
+            style={[styles.bouton, empiler ? styles.boutonEmpile : styles.boutonRange]}
             accessibilityRole="button"
             onPress={() => repondre(true)}
           >
@@ -70,7 +70,7 @@ export function QuestionQuiz({
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.bouton, styles.faux, empiler ? styles.boutonEmpile : styles.boutonRange]}
+            style={[styles.bouton, empiler ? styles.boutonEmpile : styles.boutonRange]}
             accessibilityRole="button"
             onPress={() => repondre(false)}
           >
@@ -153,7 +153,7 @@ export function PartageResultatQuiz({ anecdote, juste }: { anecdote: Anecdote; j
 }
 
 const styles = StyleSheet.create({
-  question: { paddingTop: 8 },
+  question: { paddingTop: 36 },
   etiquette: { ...TEXTES_QUIZ.etiquette, fontWeight: '700', color: '#b3402f', textTransform: 'uppercase', letterSpacing: 1 },
   consigne: { ...TEXTES_QUIZ.consigne, color: '#666', marginTop: 6 },
   affirmation: { ...TEXTES_QUIZ.affirmation, fontWeight: '700', color: '#1a1a1a', marginTop: 20 },
@@ -164,7 +164,11 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingVertical: 22,
     paddingHorizontal: PADDING_HORIZONTAL_BOUTON_QUIZ,
-    borderRadius: 14,
+    borderRadius: 16,
+    // Les deux pareils : aucune couleur ne doit souffler la réponse.
+    borderWidth: 1.5,
+    borderColor: '#b3402f',
+    backgroundColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -172,9 +176,7 @@ const styles = StyleSheet.create({
   // En colonne, pas de flex: 1 : dans un défilement, il étirerait les boutons
   // sur toute la hauteur restante au lieu de les laisser à leur texte.
   boutonEmpile: { alignSelf: 'stretch' },
-  vrai: { backgroundColor: '#2f7d4f' },
-  faux: { backgroundColor: '#b3402f' },
-  boutonTexte: { ...TEXTES_QUIZ.bouton, color: '#fff', fontWeight: '800', textAlign: 'center' },
+  boutonTexte: { ...TEXTES_QUIZ.bouton, color: '#b3402f', fontWeight: '800', textAlign: 'center' },
   passer: { alignSelf: 'stretch', paddingVertical: 18, paddingHorizontal: 16, marginTop: 8, alignItems: 'center' },
   passerTexte: { ...TEXTES_QUIZ.passer, color: '#888', textDecorationLine: 'underline', textAlign: 'center' },
   resultat: { borderRadius: 14, padding: 18, marginBottom: 22 },
@@ -187,6 +189,6 @@ const styles = StyleSheet.create({
   resultatScore: { ...TEXTES_QUIZ.resultatScore, fontWeight: '700', color: '#b3402f', marginTop: 10 },
   partage: { marginTop: 28, padding: 18, borderRadius: 14, backgroundColor: '#faf6f2', alignItems: 'stretch' },
   partageTitre: { ...TEXTES_QUIZ.partageTitre, fontWeight: '700', color: '#1a1a1a', textAlign: 'center' },
-  partageBouton: { backgroundColor: '#222', paddingVertical: 16, borderRadius: 12, alignItems: 'center', marginTop: 12 },
+  partageBouton: { backgroundColor: '#b3402f', paddingVertical: 16, borderRadius: 12, alignItems: 'center', marginTop: 12 },
   partageBoutonTexte: { ...TEXTES_QUIZ.partageBouton, color: '#fff', fontWeight: '700', textAlign: 'center' },
 });

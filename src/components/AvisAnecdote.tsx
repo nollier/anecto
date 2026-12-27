@@ -9,6 +9,7 @@ import {
   Keyboard,
   ScrollView,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
 import { alerteReseau, planifierAvisMagasin } from '../lib/avisMagasin';
 import { Anecdote, FeedbackType } from '../types';
@@ -241,18 +242,18 @@ export default function AvisAnecdote({ anecdote, scrollRef, onSaisie }: Props) {
 
   return (
     <View style={styles.feedbackBlock}>
-      <Text style={styles.feedbackQuestion}>Comment trouvez-vous cette anecdote ?</Text>
+      <Text style={styles.feedbackQuestion}>{t('avis.question')}</Text>
       <View style={styles.feedbackRow}>
-        <TouchableOpacity style={styles.feedbackBtn} onPress={() => envoyer('adore')}>
-          <Text style={styles.feedbackBtnEmoji}>😍</Text>
+        <TouchableOpacity style={styles.feedbackBtn} accessibilityRole="button" onPress={() => envoyer('adore')}>
+          <Ionicons name="heart-outline" size={21} color="#b3402f" />
           <Text style={styles.feedbackBtnText}>J'adore</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.feedbackBtn} onPress={() => setSaisie('incomplete')}>
-          <Text style={styles.feedbackBtnEmoji}>✏️</Text>
+        <TouchableOpacity style={styles.feedbackBtn} accessibilityRole="button" onPress={() => setSaisie('incomplete')}>
+          <Ionicons name="create-outline" size={21} color="#b3402f" />
           <Text style={styles.feedbackBtnText}>Incomplète</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.feedbackBtn} onPress={() => setSaisie('propose')}>
-          <Text style={styles.feedbackBtnEmoji}>💡</Text>
+        <TouchableOpacity style={styles.feedbackBtn} accessibilityRole="button" onPress={() => setSaisie('propose')}>
+          <Ionicons name="bulb-outline" size={21} color="#b3402f" />
           <Text style={styles.feedbackBtnText}>Proposer</Text>
         </TouchableOpacity>
       </View>
@@ -261,8 +262,8 @@ export default function AvisAnecdote({ anecdote, scrollRef, onSaisie }: Props) {
 }
 
 const styles = StyleSheet.create({
-  feedbackBlock: { marginTop: 32, paddingTop: 20, borderTopWidth: 1, borderTopColor: '#eee' },
-  feedbackQuestion: { fontSize: 15, fontWeight: '600', marginBottom: 12 },
+  feedbackBlock: { marginTop: 16, paddingTop: 20, borderTopWidth: 1, borderTopColor: '#e6e1db' },
+  feedbackQuestion: { fontSize: 15, lineHeight: 21, fontWeight: '700', color: '#1a1a1a', marginBottom: 10 },
   // Les boutons prennent la largeur de leur libellé et passent à la ligne
   // suivante quand la police système grandit. Une ellipse couperait
   // « Incomplète » dès qu'un tiers d'écran ne suffit plus.
@@ -270,20 +271,20 @@ const styles = StyleSheet.create({
   feedbackBtn: {
     flexGrow: 1,
     maxWidth: '100%',
-    minHeight: 44,
-    backgroundColor: '#f2f2f2',
-    paddingVertical: 12,
+    minHeight: 62,
+    gap: 5,
+    backgroundColor: '#faf6f1',
+    paddingVertical: 9,
     paddingHorizontal: 10,
-    borderRadius: 10,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  feedbackBtnEmoji: { fontSize: 18, lineHeight: 24, marginBottom: 4 },
   feedbackBtnText: { fontSize: 13, lineHeight: 18, fontWeight: '600', textAlign: 'center' },
   input: { borderWidth: 1, borderColor: '#ddd', borderRadius: 10, padding: 12, minHeight: 80, textAlignVertical: 'top' },
-  submitBtn: { backgroundColor: '#222', padding: 14, borderRadius: 10, alignItems: 'center', marginTop: 12 },
+  submitBtn: { backgroundColor: '#b3402f', padding: 14, borderRadius: 14, alignItems: 'center', marginTop: 12 },
   submitBtnDisabled: { backgroundColor: '#bbb' },
-  submitBtnText: { color: '#fff', fontSize: 13, fontWeight: '600' },
+  submitBtnText: { color: '#fff', fontSize: 15, fontWeight: '700' },
   cancel: { textAlign: 'center', color: '#888', marginTop: 12, fontSize: 14 },
   thanksText: { marginTop: 24, textAlign: 'center', color: '#666' },
   partageCarte: {

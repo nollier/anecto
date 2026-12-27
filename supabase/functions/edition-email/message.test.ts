@@ -33,7 +33,7 @@ test('l’histoire complète, sa source, sa photo créditée et la désinscripti
   }
   assert.ok(texte.includes(LIEN));
   assert.ok(html.includes('l=edition&amp;u=abc&amp;t=def') && html.includes('a=1&amp;b=2'));
-  assert.match(html, /<img src="https:\/\/upload\.wikimedia\.org\/a\.jpg\?x=1&amp;y=2" width="468" alt="Le pont vu du quai"/);
+  assert.match(html, /<img src="https:\/\/upload\.wikimedia\.org\/a\.jpg\?x=1&amp;y=2" width="520" alt="Le pont vu du quai"/);
 });
 
 test('sans photo : ni cadre vide, ni crédit ; une photo verticale est réduite', () => {
@@ -42,7 +42,7 @@ test('sans photo : ni cadre vide, ni crédit ; une photo verticale est réduite'
   assert.ok(!/null|undefined/.test(texte + html));
   const pop = { ...PHOTO, largeur: 300, hauteur: 600, url_source: 'https://www.pop.culture.gouv.fr/notice/merimee/PA1' };
   const verticale = messageEdition(BASE, LIEN, pop).html;
-  assert.ok(verticale.includes('width="200"') && verticale.includes('base Mérimée (POP)'));
+  assert.ok(verticale.includes('width="220"') && verticale.includes('base Mérimée (POP)'));
 });
 
 test('jour de quiz : la question et le bouton avant l’histoire, la réponse à la fin, rien dans le sujet', () => {
@@ -55,6 +55,8 @@ test('jour de quiz : la question et le bouton avant l’histoire, la réponse à
     assert.ok(ordre.every((p, i) => p >= 0 && (i === 0 || p > ordre[i - 1])), String(ordre));
     assert.ok(!corps.slice(0, ordre[1]).includes(BASE.title));
   }
+  // La photo ne souffle pas la réponse : elle vient après la question et le bouton.
+  assert.ok(html.indexOf('<img') > html.indexOf(LIEN_OUVRIR));
 });
 
 test('sans accroche, le titre prend sa place ; le HTML est échappé', () => {
@@ -91,4 +93,12 @@ test('le lien de l’édition n’est pas celui des relances', async () => {
   assert.equal(url.searchParams.get('l'), 'edition');
   assert.equal(url.searchParams.get('t'), jeton);
   assert.match(entetesDesinscription(url.toString())['List-Unsubscribe'], /^<https:.*>$/);
+});
+
+test('la photo ouvre l’email, son crédit suit la source', () => {
+  const a = { ...BASE, source: 'Archives', source_url: 'https://x.fr/' };
+  // Sans l'aperçu caché du début, qui répète le texte.
+  const html = messageEdition(a, LIEN, PHOTO).html.split('</div>').slice(1).join('</div>');
+  const ordre = ['<img', BASE.hook, 'raconte un petit bout', 'Source :', 'Photo :', LIEN_OUVRIR].map((b) => html.indexOf(b));
+  assert.ok(ordre.every((p, i) => p >= 0 && (i === 0 || p > ordre[i - 1])), String(ordre));
 });

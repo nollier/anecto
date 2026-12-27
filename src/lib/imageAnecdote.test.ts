@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  RATIO_CADRE,
+  cadrePhoto,
   formaterCredit,
   imagePubliee,
   licenceAffichable,
@@ -56,11 +56,10 @@ test('sans image publiée, rien n’est rendu', () => {
   assert.equal(imagePubliee(null), null);
 });
 
-test('une image publiée réserve un cadre 3:2 et le crédit cliquable', () => {
+test('une image publiée donne ses dimensions et le crédit cliquable', () => {
   const rendu = renduImage({ image: photo });
   assert.ok(rendu);
-  assert.equal(rendu.ratio, RATIO_CADRE);
-  assert.equal(rendu.ratio, 1.5);
+  assert.deepEqual([rendu.largeur, rendu.hauteur], [800, 533]);
   assert.equal(rendu.url, photo.url);
   assert.equal(rendu.alt, 'La flèche tronquée, Bordeaux');
   assert.equal(rendu.urlSource, photo.url_source);
@@ -134,4 +133,30 @@ test('photo de notice Mérimée (POP) : affichée avec son crédit et la notice'
   // Autre hôte ou autre page source : rien.
   assert.equal(imagePubliee({ ...pop, url: 'https://exemple.fr/memoire/X.JPG' }), null);
   assert.equal(imagePubliee({ ...pop, url_source: 'https://exemple.fr/notice/merimee/IA35000153' }), null);
+});
+
+test('le cadre remplit la largeur, coupe la photo et laisse voir le titre', () => {
+  const ecrans = [
+    { width: 320, height: 568 },
+    { width: 390, height: 844 },
+    { width: 412, height: 915 },
+    { width: 820, height: 1180 },
+  ];
+  const photos = [
+    { largeur: 800, hauteur: 533 },
+    { largeur: 533, hauteur: 800 },
+    { largeur: 600, hauteur: 600 },
+    { largeur: 2000, hauteur: 400 },
+    { largeur: 300, hauteur: 1200 },
+  ];
+  for (const ecran of ecrans) {
+    for (const p of photos) {
+      const { hauteur, image } = cadrePhoto(p, ecran);
+      assert.ok(hauteur > 0 && hauteur <= ecran.height * 0.46 + 1);
+      // L'image couvre tout le cadre : jamais de bande vide.
+      assert.ok(image.haut <= 0 && image.haut + image.hauteur >= hauteur);
+    }
+  }
+  assert.equal(cadrePhoto(photos[0], ecrans[1]).hauteur, 293);
+  assert.equal(cadrePhoto(photos[1], ecrans[1]).hauteur, 388);
 });

@@ -10,12 +10,15 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { activerNotifications, etatPermission } from '../lib/notifications';
 import { noterAffichage, noterRefus } from '../lib/demandeNotifications';
 import { creneauxProposes, libelleHeure } from '../lib/creneauxNotif';
-import { chargerReglageEnvoi, choisirEmailSeul, enregistrerHeure } from '../lib/reglageEnvoi';
+import { chargerReglageEnvoi, choisirEmailSeul, enregistrerEnvoi } from '../lib/reglageEnvoi';
 import { noter } from '../lib/mesure';
 import { t } from '../lib/textes';
+import CanalEnvoi from './CanalEnvoi';
+import ChoixHeure from './ChoixHeure';
 
 type Props = {
   userId: string;
@@ -46,16 +49,20 @@ const HEURE_PAR_DEFAUT = '21:00';
  * quand le lecteur sait ce qu'il recevrait.
  *
  * L'heure affichée est la vraie : celle du profil est présélectionnée, et le
- * choix est enregistré avant la demande système. Qui refuse la notification
- * garde un canal, l'email, s'il le veut.
+ * choix est enregistré avant la demande système. Elle vaut pour les deux
+ * canaux, notification et email, qui se choisissent ici aussi. Qui refuse la
+ * notification garde l'email, s'il le veut.
  */
 export default function DemandeNotifications({ userId, ville, onFerme }: Props) {
   const [etat, setEtat] = useState<Etat | null>(null);
   const [enCours, setEnCours] = useState(false);
   const [heureProfil, setHeureProfil] = useState<string | null>(null);
   const [heure, setHeure] = useState(HEURE_PAR_DEFAUT);
-  // Null : l'email n'est pas proposé. Il est actif au départ.
+  const [roueOuverte, setRoueOuverte] = useState(false);
+  // Null : la base ne propose pas ce canal. Les deux sont actifs au départ.
   const [parEmail, setParEmail] = useState<boolean | null>(null);
+  const [parPush, setParPush] = useState<boolean | null>(null);
+  const veutPush = parPush !== false;
 
   useEffect(() => {
     let actif = true;
@@ -68,12 +75,13 @@ export default function DemandeNotifications({ userId, ville, onFerme }: Props) 
       setHeureProfil(reglage.heure);
       setHeure(reglage.heure ?? HEURE_PAR_DEFAUT);
       setParEmail(reglage.parEmail);
+      setParPush(reglage.parPush);
       setEtat(permission === 'reglages' ? 'reglages' : 'demandable');
       noterAffichage(userId);
       noter('demande_notif_affichee', {
         reglages: permission === 'reglages',
         heure: reglage.heure,
-        version: 2,
+        version: 3,
       });
     })();
     return () => {
@@ -81,12 +89,10 @@ export default function DemandeNotifications({ userId, ville, onFerme }: Props) 
     };
   }, [userId]);
 
-  /** Vrai si le profil porte bien l'heure choisie. Sinon l'écran reste ouvert. */
-  async function garderHeure(): Promise<boolean> {
-    if (heure === heureProfil) return true;
+  /** Vrai si le profil porte bien l'heure et les canaux choisis. Sinon l'écran reste ouvert. */
+  async function garderChoix(): Promise<boolean> {
     try {
-      await enregistrerHeure(userId, heure);
-      setHeureProfil(heure);
+      await enregistrerEnvoi(userId, { heure, parEmail, parPush });
       return true;
     } catch {
       Alert.alert(t('demandeNotif.erreur'));
@@ -96,8 +102,20 @@ export default function DemandeNotifications({ userId, ville, onFerme }: Props) 
 
   async function accepter() {
     setEnCours(true);
-    if (!(await garderHeure())) {
+    if (!(await garderChoix())) {
       setEnCours(false);
+      return;
+    }
+    if (!veutPush) {
+      setEnCours(false);
+      if (parEmail) {
+        noter('demande_notif_email', { via: 'ecran', heure });
+        setEtat('confirme');
+        return;
+      }
+      noter('demande_notif_refusee', { via: 'ecran' });
+      noterRefus(userId);
+      onFerme();
       return;
     }
     if (etat === 'reglages') {
@@ -118,8 +136,8 @@ export default function DemandeNotifications({ userId, ville, onFerme }: Props) 
     else setEtat(parEmail ? 'confirme' : 'email');
   }
 
+  /** Après un refus du système, qui n'avait gardé aucun canal. */
   async function accepterEmail() {
-    const via = etat === 'email' ? 'apres_refus' : 'ecran';
     setEnCours(true);
     try {
       await choisirEmailSeul(userId, heure);
@@ -128,7 +146,7 @@ export default function DemandeNotifications({ userId, ville, onFerme }: Props) 
       Alert.alert(t('demandeNotif.erreur'));
       return;
     }
-    noter('demande_notif_email', { via, heure });
+    noter('demande_notif_email', { via: 'apres_refus', heure });
     setEnCours(false);
     setEtat('confirme');
   }
@@ -143,7 +161,24 @@ export default function DemandeNotifications({ userId, ville, onFerme }: Props) 
     onFerme();
   }
 
+  function choisirHeure(h: string) {
+    setHeure(h);
+    setRoueOuverte(false);
+  }
+
   const heureLisible = libelleHeure(heure);
+  const creneaux = creneauxProposes(heureProfil);
+  const autreHeure = !creneaux.some((c) => c.heure === heure);
+  const bouton =
+    etat === 'email'
+      ? t('demandeNotif.ouiEmail', { heure: heureLisible })
+      : !veutPush
+        ? parEmail
+          ? t('demandeNotif.ouiEmailSeul', { heure: heureLisible })
+          : t('demandeNotif.ouiRien')
+        : etat === 'reglages'
+          ? t('demandeNotif.reglages')
+          : t('demandeNotif.oui', { heure: heureLisible });
 
   return (
     <Modal visible animationType="slide" transparent onRequestClose={refuser}>
@@ -175,9 +210,8 @@ export default function DemandeNotifications({ userId, ville, onFerme }: Props) 
                   <Text style={styles.titre}>
                     {ville ? t('demandeNotif.titre', { ville }) : t('demandeNotif.titreSansVille')}
                   </Text>
-                  <Text style={styles.texte}>{t('demandeNotif.texte')}</Text>
                   <View style={styles.creneaux} accessibilityRole="radiogroup">
-                    {creneauxProposes(heureProfil).map((c) => {
+                    {creneaux.map((c) => {
                       const choisi = c.heure === heure;
                       return (
                         <TouchableOpacity
@@ -185,7 +219,7 @@ export default function DemandeNotifications({ userId, ville, onFerme }: Props) 
                           style={[styles.creneau, choisi && styles.creneauChoisi]}
                           accessibilityRole="radio"
                           accessibilityState={{ checked: choisi }}
-                          onPress={() => setHeure(c.heure)}
+                          onPress={() => choisirHeure(c.heure)}
                           disabled={enCours}
                         >
                           <Text style={[styles.creneauTexte, choisi && styles.creneauTexteChoisi]}>
@@ -197,8 +231,49 @@ export default function DemandeNotifications({ userId, ville, onFerme }: Props) 
                         </TouchableOpacity>
                       );
                     })}
+                    <TouchableOpacity
+                      style={[styles.creneau, autreHeure && styles.creneauChoisi]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: autreHeure, expanded: roueOuverte }}
+                      onPress={() => setRoueOuverte((o) => !o)}
+                      disabled={enCours}
+                    >
+                      <Text style={[styles.creneauTexte, autreHeure && styles.creneauTexteChoisi]}>
+                        {t(autreHeure ? 'demandeNotif.monHeure' : 'demandeNotif.autre')}
+                      </Text>
+                      {autreHeure ? (
+                        <Text style={[styles.creneauHeure, styles.creneauTexteChoisi]}>{heureLisible}</Text>
+                      ) : (
+                        <Ionicons name="time-outline" size={22} color="#b3402f" />
+                      )}
+                    </TouchableOpacity>
                   </View>
-                  {etat === 'reglages' && (
+                  {roueOuverte && (
+                    <ChoixHeure heure={heure} onChange={setHeure} onFerme={() => setRoueOuverte(false)} />
+                  )}
+                  {(parPush !== null || parEmail !== null) && (
+                    <View style={styles.canaux}>
+                      {parPush !== null && (
+                        <CanalEnvoi
+                          canal="push"
+                          texte={t('demandeNotif.canalPush')}
+                          actif={parPush}
+                          onChange={setParPush}
+                          disabled={enCours}
+                        />
+                      )}
+                      {parEmail !== null && (
+                        <CanalEnvoi
+                          canal="email"
+                          texte={t('demandeNotif.canalEmail')}
+                          actif={parEmail}
+                          onChange={setParEmail}
+                          disabled={enCours}
+                        />
+                      )}
+                    </View>
+                  )}
+                  {etat === 'reglages' && veutPush && (
                     <Text style={styles.aide}>{t('demandeNotif.aideReglages')}</Text>
                   )}
                 </>
@@ -213,23 +288,8 @@ export default function DemandeNotifications({ userId, ville, onFerme }: Props) 
                     accessibilityRole="button"
                     onPress={etat === 'email' ? accepterEmail : accepter}
                   >
-                    <Text style={styles.ouiTexte}>
-                      {etat === 'reglages'
-                        ? t('demandeNotif.reglages')
-                        : t(etat === 'email' ? 'demandeNotif.ouiEmail' : 'demandeNotif.oui', {
-                            heure: heureLisible,
-                          })}
-                    </Text>
+                    <Text style={styles.ouiTexte}>{bouton}</Text>
                   </TouchableOpacity>
-                  {etat !== 'email' && parEmail !== null && (
-                    <TouchableOpacity
-                      style={styles.lien}
-                      accessibilityRole="button"
-                      onPress={accepterEmail}
-                    >
-                      <Text style={styles.lienFort}>{t('demandeNotif.email')}</Text>
-                    </TouchableOpacity>
-                  )}
                   <TouchableOpacity style={styles.lien} accessibilityRole="button" onPress={refuser}>
                     <Text style={styles.lienTexte}>
                       {t(etat === 'email' ? 'demandeNotif.nonEmail' : 'demandeNotif.non')}
@@ -255,7 +315,7 @@ const styles = StyleSheet.create({
     maxHeight: '92%',
   },
   contenu: { padding: 24, paddingBottom: 32 },
-  titre: { fontSize: 22, lineHeight: 28, fontWeight: '700', color: '#1a1a1a' },
+  titre: { fontSize: 24, lineHeight: 30, fontWeight: '800', color: '#1a1a1a' },
   texte: { fontSize: 16, lineHeight: 23, color: '#555', marginTop: 6 },
   creneaux: { marginTop: 20, gap: 10 },
   creneau: {
@@ -264,8 +324,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     borderWidth: 1.5,
-    borderColor: '#ddd',
-    borderRadius: 12,
+    borderColor: '#e6e1db',
+    borderRadius: 14,
     paddingVertical: 15,
     paddingHorizontal: 16,
   },
@@ -273,17 +333,18 @@ const styles = StyleSheet.create({
   creneauTexte: { flexShrink: 1, fontSize: 17, color: '#333' },
   creneauHeure: { fontSize: 17, color: '#333' },
   creneauTexteChoisi: { color: '#1a1a1a', fontWeight: '700' },
+  canaux: { marginTop: 18, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#e6e1db' },
   aide: { fontSize: 15, lineHeight: 22, color: '#666', marginTop: 16 },
   attente: { marginVertical: 40 },
   oui: {
     backgroundColor: '#b3402f',
-    paddingVertical: 18,
-    borderRadius: 12,
+    paddingVertical: 17,
+    paddingHorizontal: 16,
+    borderRadius: 14,
     alignItems: 'center',
-    marginTop: 24,
+    marginTop: 20,
   },
   ouiTexte: { color: '#fff', fontSize: 18, fontWeight: '700', textAlign: 'center' },
   lien: { alignItems: 'center', paddingVertical: 13, marginTop: 4 },
-  lienFort: { color: '#b3402f', fontSize: 17, fontWeight: '700' },
   lienTexte: { color: '#666', fontSize: 17 },
 });
