@@ -5,9 +5,13 @@ import { Ionicons } from '@expo/vector-icons';
 const CANAUX = {
   push: { icone: 'notifications-outline', nom: 'Notification', libelle: 'Histoire du jour par notification' },
   email: { icone: 'mail-outline', nom: 'Email', libelle: 'Histoire du jour par email' },
+  voisines: { icone: 'map-outline', nom: 'Villes voisines', libelle: 'Anecdotes des villes voisines' },
 } as const;
 
-/** Un canal et son interrupteur, dans les Réglages comme après la première lecture. */
+/**
+ * Un canal et son interrupteur, dans les Réglages comme après la première
+ * lecture. Les villes voisines partagent la même ligne.
+ */
 export default function CanalEnvoi({
   canal,
   texte,
@@ -40,7 +44,7 @@ export default function CanalEnvoi({
   );
 }
 
-export const COULEURS_INTERRUPTEUR = {
+const COULEURS_INTERRUPTEUR = {
   trackColor: { true: '#b3402f', false: '#cfc8c1' },
   thumbColor: '#fff',
   ios_backgroundColor: '#cfc8c1',

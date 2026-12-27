@@ -8,12 +8,11 @@ import {
   Alert,
   ScrollView,
   Linking,
-  Switch,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import * as Application from 'expo-application';
 import * as Updates from 'expo-updates';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
 import {
   activerNotifications,
@@ -23,10 +22,10 @@ import {
 } from '../lib/notifications';
 import { connuParEnAttente, oublierConnuParEnAttente } from '../lib/connuPar';
 import { deviceTimezone } from '../lib/places';
-import CityPicker from '../components/CityPicker';
 import BlocParrainage from '../components/BlocParrainage';
-import CanalEnvoi, { COULEURS_INTERRUPTEUR } from '../components/CanalEnvoi';
+import CanalEnvoi from '../components/CanalEnvoi';
 import ChoixHeure from '../components/ChoixHeure';
+import { CarteReglages, LigneReglage, LigneVille } from '../components/Reglages';
 import { POLITIQUE_CONFIDENTIALITE } from '../lib/legal';
 import { repondreVoisines } from '../lib/voisinage';
 import { VilleCouverte } from '../types';
@@ -37,6 +36,9 @@ import { libelleHeure, normaliserHeure, phraseCanaux } from '../lib/creneauxNoti
 
 export default function SettingsScreen() {
   const navigation = useNavigation<any>();
+  const insets = useSafeAreaInsets();
+  // Le catalogue ne s'ouvre pas de lui-même avant de savoir s'il y a une ville.
+  const [profilLu, setProfilLu] = useState(false);
   const [city, setCity] = useState<VilleCouverte | null>(null);
   const [ville2, setVille2] = useState<VilleCouverte | null>(null);
   const [legacyCity, setLegacyCity] = useState<string | null>(null);
@@ -61,7 +63,9 @@ export default function SettingsScreen() {
   const heureEnBase = useRef<string | null>(null);
 
   useEffect(() => {
-    loadProfile();
+    loadProfile()
+      .catch((err) => console.warn('Profil non lu', err))
+      .finally(() => setProfilLu(true));
   }, []);
 
   // Les notifications se coupent aussi dans les réglages du téléphone : relu
@@ -339,62 +343,62 @@ export default function SettingsScreen() {
     );
   }
 
+  const recoitPush = parPush === true && permission === 'accordee';
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Text style={styles.section} accessibilityRole="header">Mes villes</Text>
-      <Text style={styles.label}>Ta ville</Text>
-      {legacyCity && !city && (
-        <Text style={styles.hint}>
-          Ta ville était enregistrée en texte libre ({legacyCity}). Resélectionne-la ci-dessous pour
-          la rattacher précisément.
-        </Text>
-      )}
-      <CityPicker value={city} onChange={setCity} />
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={[styles.content, { paddingTop: insets.top + 20 }]}
+      keyboardShouldPersistTaps="handled"
+    >
+      <Text style={styles.titre} accessibilityRole="header">Réglages</Text>
 
-      <Text style={styles.label}>Deuxième ville (facultatif)</Text>
-      <Text style={styles.aide}>
-        Une anecdote de plus chaque jour, d'une autre ville de ton choix : là où tu as grandi, où
-        tu pars en vacances… Elle t'attend sur l'accueil, à côté de celle de ta ville.
-      </Text>
-      <CityPicker value={ville2} onChange={setVille2} />
-
-      <View style={[styles.interrupteur, styles.voisines]}>
-        <View style={styles.interrupteurTextes}>
-          <Text style={styles.interrupteurNom}>Villes voisines</Text>
-          <Text style={styles.interrupteurTexte}>
-            Quand tu as tout lu sur ta ville, recevoir des anecdotes des villes à moins de 30 km.
-            Ta ville reste toujours prioritaire.
-          </Text>
+      <CarteReglages titre="Mes villes">
+        <View>
+          <LigneVille
+            nom="Ta ville"
+            ville={city}
+            onChange={setCity}
+            vide={profilLu ? 'À choisir' : '…'}
+            requise={profilLu}
+          />
+          {legacyCity && !city && (
+            <Text style={styles.hint}>
+              Ta ville était enregistrée en texte libre ({legacyCity}). Resélectionne-la ci-dessus
+              pour la rattacher précisément.
+            </Text>
+          )}
         </View>
-        <Switch
-          value={voisines === true}
-          onValueChange={basculerVoisines}
-          accessibilityLabel="Anecdotes des villes voisines"
-          {...COULEURS_INTERRUPTEUR}
+        <LigneVille
+          nom="Deuxième ville"
+          ville={ville2}
+          onChange={setVille2}
+          vide={profilLu ? 'Ajouter' : '…'}
+          aide="Une anecdote de plus chaque jour, d'une autre ville de ton choix : là où tu as grandi, où tu pars en vacances… Elle t'attend sur l'accueil, à côté de celle de ta ville."
+          retirer="Retirer cette ville"
         />
-      </View>
+        <CanalEnvoi
+          canal="voisines"
+          texte="Quand tu as tout lu sur ta ville, recevoir des anecdotes des villes à moins de 30 km. Ta ville reste toujours prioritaire."
+          actif={voisines === true}
+          onChange={basculerVoisines}
+        />
+      </CarteReglages>
 
-      <Text style={[styles.section, styles.sectionSuivante]} accessibilityRole="header">
-        Mon histoire du jour
-      </Text>
-      <TouchableOpacity
-        style={styles.heure}
-        accessibilityRole="button"
-        accessibilityLabel={`Heure de l'histoire du jour, ${libelleHeure(heure)}`}
-        accessibilityState={{ expanded: showPicker }}
-        onPress={() => setShowPicker((ouvert) => !ouvert)}
-      >
-        <Ionicons name="time-outline" size={23} color="#b3402f" />
-        <Text style={styles.heureNom}>Heure</Text>
-        <Text style={styles.heureValeur}>{libelleHeure(heure)}</Text>
-        <Ionicons name={showPicker ? 'chevron-up' : 'chevron-down'} size={18} color="#6a605b" />
-      </TouchableOpacity>
-      {showPicker && (
-        <ChoixHeure heure={heure} onChange={setHeure} onFerme={() => setShowPicker(false)} />
-      )}
-
-      {parPush !== null && parEmail !== null && (
-        <>
+      <CarteReglages titre="Mon histoire du jour">
+        <View>
+          <LigneReglage
+            icone="time-outline"
+            nom="Heure"
+            valeur={libelleHeure(heure)}
+            ouverte={showPicker}
+            onPress={() => setShowPicker((ouvert) => !ouvert)}
+          />
+          {showPicker && (
+            <ChoixHeure heure={heure} onChange={setHeure} onFerme={() => setShowPicker(false)} />
+          )}
+        </View>
+        {parPush !== null && parEmail !== null && (
           <CanalEnvoi
             canal="push"
             texte={
@@ -402,50 +406,56 @@ export default function SettingsScreen() {
                 ? 'Coupée dans les réglages de ton téléphone.'
                 : "Sur ce téléphone, à l'heure choisie."
             }
-            actif={parPush && permission === 'accordee'}
+            actif={recoitPush}
             onChange={basculerPush}
           />
+        )}
+        {parPush !== null && parEmail !== null && (
           <CanalEnvoi
             canal="email"
             texte="L'histoire complète, à la même heure, si tu ne l'as pas encore lue."
             actif={parEmail}
             onChange={basculerEmail}
           />
-          {!parEmail && !(parPush && permission === 'accordee') && (
-            <Text style={styles.aide}>
-              Tout est coupé. Ton histoire t'attend quand même chaque jour sur l'accueil.
-            </Text>
-          )}
-        </>
+        )}
+      </CarteReglages>
+      {parPush !== null && parEmail === false && !recoitPush && (
+        <Text style={styles.note}>
+          Tout est coupé. Ton histoire t'attend quand même chaque jour sur l'accueil.
+        </Text>
       )}
 
       {/* La ville et l'heure s'enregistrent ici ; les interrupteurs, sur-le-champ. */}
-      <TouchableOpacity style={styles.saveBtn} onPress={saveProfile} disabled={saving}>
+      <TouchableOpacity
+        style={styles.saveBtn}
+        accessibilityRole="button"
+        onPress={saveProfile}
+        disabled={saving}
+      >
         <Text style={styles.saveBtnText}>{saving ? 'Enregistrement...' : 'Enregistrer'}</Text>
       </TouchableOpacity>
 
-      <BlocParrainage />
+      <CarteReglages titre="Faire découvrir Anecto">
+        <BlocParrainage />
+      </CarteReglages>
 
-      <Text style={[styles.section, styles.sectionSuivante]} accessibilityRole="header">
-        Compte
-      </Text>
-      <TouchableOpacity style={styles.secondaryBtn} onPress={seDeconnecter}>
-        <Text style={styles.secondaryBtnText}>Se déconnecter</Text>
-      </TouchableOpacity>
-      <TouchableOpacity onPress={supprimerCompte} disabled={suppression}>
-        <Text style={styles.dangerText}>
-          {suppression ? 'Suppression…' : 'Supprimer mon compte'}
-        </Text>
-      </TouchableOpacity>
-
-      {/* Google Play exige ce lien dans l'application, et pas seulement dans
-          la fiche du magasin, dès lors qu'on collecte une adresse e-mail. */}
-      <TouchableOpacity
-        onPress={() => Linking.openURL(POLITIQUE_CONFIDENTIALITE)}
-        accessibilityRole="link"
-      >
-        <Text style={styles.lienLegal}>Politique de confidentialité ↗</Text>
-      </TouchableOpacity>
+      <CarteReglages titre="Compte">
+        <LigneReglage icone="log-out-outline" nom="Se déconnecter" onPress={seDeconnecter} />
+        {/* Google Play exige ce lien dans l'application, et pas seulement dans
+            la fiche du magasin, dès lors qu'on collecte une adresse e-mail. */}
+        <LigneReglage
+          icone="shield-checkmark-outline"
+          nom="Politique de confidentialité"
+          role="link"
+          onPress={() => Linking.openURL(POLITIQUE_CONFIDENTIALITE)}
+        />
+        <LigneReglage
+          icone="trash-outline"
+          nom={suppression ? 'Suppression…' : 'Supprimer mon compte'}
+          onPress={supprimerCompte}
+          disabled={suppression}
+        />
+      </CarteReglages>
 
       <Text style={styles.version} selectable>
         {libelleVersion()}
@@ -470,32 +480,12 @@ function libelleVersion(): string {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#fff' },
-  content: { padding: 20, paddingTop: 60, paddingBottom: 40 },
-  label: { fontSize: 14, fontWeight: '600', marginTop: 16, marginBottom: 8, color: '#333' },
-  aide: { fontSize: 13, color: '#666', marginBottom: 8, lineHeight: 18 },
-  hint: { fontSize: 13, color: '#8a6417', marginBottom: 8, lineHeight: 18 },
-  section: { fontSize: 20, lineHeight: 26, fontWeight: '800', color: '#1a1a1a' },
-  sectionSuivante: { marginTop: 28, paddingTop: 24, borderTopWidth: 1, borderTopColor: '#e6e1db', marginBottom: 8 },
-  heure: { flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 56 },
-  heureNom: { flex: 1, fontSize: 16, lineHeight: 21, fontWeight: '700', color: '#1a1a1a' },
-  heureValeur: { fontSize: 18, lineHeight: 24, fontWeight: '700', color: '#b3402f' },
-  voisines: { marginTop: 20 },
-  interrupteur: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  interrupteurTextes: { flex: 1, minWidth: 0 },
-  interrupteurNom: { fontSize: 16, lineHeight: 21, fontWeight: '700', color: '#1a1a1a' },
-  interrupteurTexte: { fontSize: 13, lineHeight: 18, color: '#6a605b', marginTop: 1 },
-  saveBtn: { backgroundColor: '#b3402f', padding: 16, borderRadius: 14, alignItems: 'center', marginTop: 24 },
-  saveBtnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  secondaryBtn: {
-    borderWidth: 1,
-    borderColor: '#ddd',
-    borderRadius: 10,
-    padding: 14,
-    alignItems: 'center',
-  },
-  secondaryBtnText: { fontSize: 15, fontWeight: '600', color: '#1a1a1a' },
-  dangerText: { textAlign: 'center', color: '#b3402f', fontSize: 14, marginTop: 20 },
-  lienLegal: { textAlign: 'center', color: '#888', fontSize: 13, marginTop: 28 },
-  version: { textAlign: 'center', color: '#888', fontSize: 12, marginTop: 16 },
+  container: { flex: 1, backgroundColor: '#faf6f1' },
+  content: { paddingHorizontal: 20, paddingBottom: 40 },
+  titre: { fontSize: 28, lineHeight: 34, fontWeight: '800', letterSpacing: -0.4, color: '#1a1a1a' },
+  hint: { fontSize: 14, lineHeight: 20, color: '#8a6417', marginBottom: 14 },
+  note: { fontSize: 14, lineHeight: 20, color: '#6a605b', marginTop: 10 },
+  saveBtn: { backgroundColor: '#b3402f', padding: 16, borderRadius: 14, alignItems: 'center', marginTop: 20 },
+  saveBtnText: { color: '#fff', fontSize: 16, lineHeight: 21, fontWeight: '700' },
+  version: { textAlign: 'center', color: '#6a605b', fontSize: 12, lineHeight: 17, marginTop: 24 },
 });
