@@ -3,7 +3,7 @@
 Une anecdote vraie et vérifiée sur ta ville, chaque jour, à l'heure de ton choix.
 
 Les anecdotes sont **rédigées par une IA à partir de sources vérifiables** —
-Wikipédia, base Mérimée du ministère de la Culture — et jamais de mémoire. Le
+Wikipédia, bases du ministère de la Culture — et jamais de mémoire. Le
 modèle ne dispose que d'un dossier documentaire, il doit recopier mot pour mot
 les phrases sur lesquelles il s'appuie, et ces citations sont recherchées dans
 la source par comparaison de chaînes : une citation introuvable fait rejeter
@@ -17,8 +17,9 @@ vérifier lui-même.
 - React Native + Expo (TypeScript)
 - Supabase (Auth, Postgres, Edge Functions)
 - Google Places API (New) — uniquement pour le choix de la ville
-- Wikipédia (API MediaWiki) et base Mérimée (POP, ministère de la Culture) —
-  dossier documentaire qui ancre les anecdotes
+- Wikipédia (API MediaWiki) et bases Mérimée, Palissy et Muséofile (POP,
+  ministère de la Culture) — dossier documentaire qui ancre les anecdotes. Le tri
+  des autres sources : `docs/sources-anecdotes.md`
 - DeepSeek — rédaction et vérification des anecdotes, en `draft`
 - Expo Notifications (push quotidien)
 - React Navigation (bottom tabs)
@@ -44,7 +45,7 @@ src/components/CityPicker.tsx       champ ville avec suggestions Google
 src/screens/                        AuthScreen, HomeScreen, SettingsScreen, HistoryScreen
 src/types/                          types partagés (Profile, Anecdote, CityDetails…)
 supabase/functions/city-search/     proxy Google Places (clé côté serveur)
-supabase/functions/generate-anecdote/  Wikipédia + Mérimée + DeepSeek → `draft`
+supabase/functions/generate-anecdote/  Wikipédia + POP + DeepSeek → `draft`
 supabase/functions/send-daily-notifications/  envoi push, appelé par pg_cron
 supabase/functions/edition-email/    anecdote du jour par email, actif au départ comme la notification (pg_cron)
 supabase/functions/annonce-nouveautes/  email des nouveautés, lancé à la main, une fois par campagne
@@ -279,14 +280,15 @@ monument : basiliques, fontaines, cimetières, gare, châteaux d'eau. Le dossier
 tournait bien d'un bâtiment à l'autre, jamais d'un sujet à l'autre. Sur l'axe
 `personnalites`, le dossier est bâti sur « Liste de personnalités liées à
 <ville> », « Catégorie:Personnalité liée à <ville> », « Catégorie:Décès à
-<ville> » et « Catégorie:Naissance à <ville> » ; Mérimée n'est pas interrogée,
-ses notices ne décrivant que des immeubles ; et la consigne de sujet donnée au
+<ville> » et « Catégorie:Naissance à <ville> » ; les bases du ministère ne sont pas
+interrogées, leurs notices ne décrivant que des bâtiments, des objets et des
+musées ; et la consigne de sujet donnée au
 modèle change avec lui. Les lignes produites portent `(axe personnalités)` dans
 `generated_by`, ce qui suffit à les retrouver.
 
 Le modèle n'écrit jamais de mémoire. Quatre étapes :
 
-1. **ancrage** — deux sources gratuites et sans clé, interrogées en parallèle :
+1. **ancrage** — des sources gratuites et sans clé, interrogées en parallèle :
    - **Wikipédia** : l'article de la ville, « Histoire de <ville> », « Liste des
      monuments historiques de <ville> », et jusqu'à six articles **liés** au
      patrimoine (églises, châteaux, forts, halles…) — ou, sur l'axe
@@ -294,14 +296,21 @@ Le modèle n'écrit jamais de mémoire. Quatre étapes :
      ville. C'est là qu'est le volume :
      l'article général d'une commune noie trois lignes d'histoire dans la
      démographie, l'article de son château en contient dix fois plus.
-   - **Base Mérimée** (Plateforme ouverte du patrimoine) : une notice par
-     monument protégé, avec un champ historique — dates de construction,
-     commanditaires, remaniements, usages successifs.
+   - **Plateforme ouverte du patrimoine** (POP, ministère de la Culture), sur
+     l'axe `patrimoine` seulement : **Mérimée** pour les bâtiments, **Palissy**
+     (notices de l'Inventaire) pour les objets, **Muséofile** pour l'histoire des
+     musées. Une grande ville a des milliers de notices, dont la plupart sans
+     récit : on lit une page sans filtre, puis deux pages cherchées par un mot
+     tiré au sort (« vendu », « incendie », « architecte »…).
 
-   Chaque source a son enveloppe (28 000 caractères pour Wikipédia, 12 000 pour
-   Mérimée) : sans réservation, Wikipédia remplirait tout. Si une source échoue,
-   l'autre fait le travail ; si les deux sont muettes, la fonction s'arrête là —
-   elle ne retombe jamais sur la mémoire du modèle.
+   POP se cherche par nom de commune. Le département de la ville, tiré de son
+   code INSEE (`commune.ts`), écarte les homonymes ; s'il reste inconnu et que le
+   nom est ambigu, aucune notice n'est retenue.
+
+   Chaque base a son enveloppe (`ENVELOPPES` dans `index.ts`) : sans réservation,
+   Wikipédia remplirait tout. Si une source échoue, les autres font le travail ;
+   si toutes sont muettes, la fonction s'arrête là — elle ne retombe jamais sur la
+   mémoire du modèle.
 2. **rédaction** — DeepSeek écrit à partir de ce dossier et doit recopier
    **mot pour mot** les phrases qui établissent son anecdote.
 3. **contrôle** — on vérifie par comparaison de chaînes que chaque citation

@@ -1,7 +1,7 @@
 /** Un document du dossier soumis au modèle. Tout ce qu'il écrit doit s'y trouver. */
 export interface SourceDoc {
   /** D'où vient le document — sert au suivi et à l'attribution en base. */
-  origine: 'wikipedia' | 'merimee';
+  origine: 'wikipedia' | 'merimee' | 'palissy' | 'museo';
   title: string;
   url: string;
   editeur: string;
@@ -18,6 +18,8 @@ export function toPlainText(html: string): string {
     .replace(/&gt;/g, '>')
     .replace(/&#39;|&apos;/g, "'")
     .replace(/&quot;/g, '"')
+    // Guillemets doublés, restes d'un export CSV dans les notices de POP.
+    .replace(/""/g, '"')
     .replace(/[ \t]+/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
@@ -35,4 +37,19 @@ export function melanger<T>(liste: T[], hasard: () => number = Math.random): T[]
     [liste[i], liste[j]] = [liste[j], liste[i]];
   }
   return liste;
+}
+
+/**
+ * Retire les documents dont le titre est déjà pris. Le plan retrouve un
+ * document par son titre : à deux « Maison », un sujet partirait en rédaction
+ * avec le texte de l'autre.
+ */
+export function sansTitreDouble(docs: SourceDoc[]): SourceDoc[] {
+  const vus = new Set<string>();
+  return docs.filter((d) => {
+    const cle = d.title.toLowerCase().trim();
+    if (vus.has(cle)) return false;
+    vus.add(cle);
+    return true;
+  });
 }
