@@ -21,6 +21,7 @@ import { emailBrouillons, emailReponse, type Message } from './contenu.ts';
 import { corsHeaders, fail, json } from './http.ts';
 import { ClientImap, nouveauxMessages } from './imap.ts';
 import { envoyer, lireReglages } from './mail.ts';
+import { lireRefus } from './refus.ts';
 import { lancerTache, lireDepot, SECOURS, texteTache, type Contexte } from './tache.ts';
 import { corpsLisible, motifAutomatique } from './tri.ts';
 
@@ -77,12 +78,30 @@ async function releverBoite(supabase: SupabaseClient) {
 
     let nouveaux = 0;
     let ignores = 0;
+    let refuses = 0;
     for (const { cle, brut } of messages) {
       const lu = await PostalMime.parse(brut);
       const de = lu.from?.address ?? '';
       const entetes = Object.fromEntries(lu.headers.map((h) => [h.key.toLowerCase(), h.value]));
       const motif = motifAutomatique({ de, entetes }, adresse);
       const recu = lu.date ? new Date(lu.date) : new Date();
+      const recuAt = (Number.isNaN(recu.getTime()) ? new Date() : recu).toISOString();
+
+      // Avant l'enregistrement : en cas d'échec, le prochain passage reprend.
+      const refus = motif ? lireRefus(brut, adresse) : [];
+      for (const r of refus) {
+        const { data: lecteur, error } = await supabase.rpc('noter_email_refuse', {
+          p_source_id: cle,
+          p_email: r.adresse,
+          p_motif: r.motif,
+          p_code: r.code || null,
+          p_diagnostic: r.diagnostic || null,
+          p_recu_at: recuAt,
+        });
+        if (error) throw new Error(error.message);
+        if (lecteur) refuses++;
+      }
+
       const { error } = await supabase.from('messages_lecteurs').upsert(
         {
           source: 'email',
@@ -91,9 +110,9 @@ async function releverBoite(supabase: SupabaseClient) {
           sujet: lu.subject?.slice(0, 300) ?? null,
           // Un envoi automatique ne laisse que son sujet et le motif du tri.
           message: motif ? '' : corpsLisible(lu.text, lu.html),
-          recu_at: (Number.isNaN(recu.getTime()) ? new Date() : recu).toISOString(),
+          recu_at: recuAt,
           statut: motif ? 'ignore' : 'nouveau',
-          verification: motif,
+          verification: refus.length ? `email refusé : ${refus.map((r) => r.motif).join(', ')}` : motif,
         },
         { onConflict: 'source,source_id', ignoreDuplicates: true }
       );
@@ -102,7 +121,7 @@ async function releverBoite(supabase: SupabaseClient) {
       else nouveaux++;
     }
     await client.fermer().catch(() => {});
-    return { nouveaux, ignores, restants };
+    return { nouveaux, ignores, refuses, restants };
   } finally {
     clearTimeout(minuterie);
     try {
