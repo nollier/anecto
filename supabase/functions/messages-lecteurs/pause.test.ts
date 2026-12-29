@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 
 const MIGRATION = readFileSync(
-  new URL('../../migrations/20261229170000_emails_refuses.sql', import.meta.url), 'utf8',
+  new URL('../../migrations/20261229165614_emails_refuses.sql', import.meta.url), 'utf8',
 );
 const ID = '123e4567-e89b-12d3-a456-426614174000';
 const CAMPAGNE = '323e4567-e89b-12d3-a456-426614174000';
