@@ -79,5 +79,10 @@
   "villes.suite": "Lire aussi {ville}",
   "partage.envoyer": "Envoyer à quelqu'un {deVille}",
   "partage.image": "Partager en image",
-  "avis.question": "Que penses-tu de cette histoire ?"
+  "avis.question": "Que penses-tu de cette histoire ?",
+  "miseAJour.titre": "Une nouvelle version d'Anecto est là",
+  "miseAJour.texte": "Mets l'app à jour pour profiter des nouveautés. Ta série et ton historique ne bougent pas.",
+  "miseAJour.ouvrir": "Mettre à jour",
+  "miseAJour.plusTard": "Plus tard",
+  "miseAJour.erreur": "Le magasin ne s'est pas ouvert. Cherche « Anecto » dans l'App Store ou le Play Store."
 }

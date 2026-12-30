@@ -17,6 +17,7 @@ import { noter } from './src/lib/mesure';
 import { reglerApercu } from './src/lib/ouverture';
 import { doitDemanderConnuPar, signalerQuestionConnuPar } from './src/lib/connuPar';
 import ConnuPar from './src/components/ConnuPar';
+import InvitationMiseAJour from './src/components/InvitationMiseAJour';
 import HomeScreen from './src/screens/HomeScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import HistoryScreen from './src/screens/HistoryScreen';
@@ -266,6 +267,7 @@ function Application() {
           }}
         />
       )}
+      <InvitationMiseAJour />
     </NavigationContainer>
   );
 }
