@@ -619,6 +619,37 @@ le comportement d'une application par cette voie. Corriger un texte, un style
 ou une requête, oui ; livrer une fonctionnalité entière sans repasser par la
 revue, non.
 
+### « Autour de moi » et l'invitation à mettre à jour (1.3.0)
+
+`expo-location` est natif : la 1.3.0 exige un build. Les téléphones en 1.2.2 ne
+reçoivent plus de mise à jour à chaud depuis master, dont l'empreinte a changé.
+Pour eux, il faut partir du commit « Invitation à mettre à jour, livrable aux
+versions déjà installées », le dernier à porter leur empreinte.
+
+L'invitation (`InvitationMiseAJour`) lit la table `versions_app`. Elle s'affiche
+quand la version installée est plus ancienne que celle du magasin, et revient
+le lendemain après « Plus tard ». Écris la ligne d'une plateforme seulement
+quand sa version est téléchargeable :
+
+```sql
+insert into public.versions_app (plateforme, version, nouveaute)
+values ('ios', '1.3.0', 'Découvre « Autour de moi » : les histoires des lieux à quelques minutes à pied de toi.')
+on conflict (plateforme) do update
+   set version = excluded.version, nouveaute = excluded.nouveaute, disponible_le = now();
+```
+
+La fonction `situer-anecdotes` donne un point à chaque anecdote validée, tiré de
+l'article Wikipédia ou de la notice Mérimée qu'elle cite. Sans point sûr,
+`lieux_anecdotes.motif` dit pourquoi. Pour corriger un lieu à la main, mets
+`origine = 'main'` : la recherche automatique n'y touche plus. Une anecdote mal
+placée se retire ainsi :
+
+```sql
+update public.lieux_anecdotes
+   set lat = null, lng = null, nom = null, url = null, origine = 'main', motif = 'Mal située'
+ where anecdote_id = '<id>';
+```
+
 ## À faire ensuite
 
 - Planifier le cron (deux `vault.create_secret` + un `cron.schedule`, ci-dessus)

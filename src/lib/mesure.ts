@@ -20,7 +20,10 @@ export type TypeEvenement =
   | 'bilan_partage'
   | 'maj_proposee'
   | 'maj_ouverte'
-  | 'maj_plus_tard';
+  | 'maj_plus_tard'
+  | 'autour_affiche'
+  | 'autour_refuse'
+  | 'autour_lue';
 
 /**
  * Note un événement de mesure dans `evenements`.

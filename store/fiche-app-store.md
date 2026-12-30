@@ -100,6 +100,10 @@ Anecto couvre aujourd'hui une vingtaine de villes françaises, et l'application 
 
 Si la tienne n'y est pas encore, tu peux la demander en une touche. Sa production démarre alors automatiquement, et tu reçois un e-mail dès que ses premières anecdotes sont disponibles. Tu peux aussi changer de ville quand tu veux — pour suivre celle où tu passes tes vacances, ou celle où tu as grandi.
 
+AUTOUR DE MOI
+
+Tu te promènes ? L'onglet « Autour » te montre les histoires des lieux à quelques minutes à pied, avec la distance et le chemin sur ton plan.
+
 TA SÉRIE
 
 L'app compte les jours où tu as lu ton anecdote. Rien de plus : pas de points, pas de niveaux, pas de classement. Juste le plaisir de ne pas casser la série — et l'historique de tout ce que tu as lu, relisible à tout moment.
@@ -108,7 +112,7 @@ CE QU'ANECTO NE FAIT PAS
 
 Pas de publicité. Pas de traceur. Pas de revente de données. Pas de compte à créer avec un mot de passe : tu entres ton adresse e-mail, tu reçois un code, c'est tout.
 
-L'application ne demande jamais ta position. C'est toi qui désignes ta ville, en la cherchant par son nom.
+Ta ville, c'est toi qui la désignes, en la cherchant par son nom. Seul « Autour de moi » te demande ta position, si tu l'ouvres : elle reste sur ton téléphone et ne nous est jamais envoyée.
 
 Tes données sont hébergées dans l'Union européenne. Tu peux supprimer ton compte et tout ce qui s'y rattache depuis les réglages, en deux touches, sans rien demander à personne.
 
@@ -120,6 +124,20 @@ Anecto est gratuit, sans achat intégré et sans abonnement.
 ---
 
 ## Nouveautés de cette version (4000 caractères max)
+
+Version 1.3.0.
+
+```
+AUTOUR DE MOI
+
+Un nouvel onglet te montre les histoires des lieux à quelques minutes à pied de toi. Ta position reste sur ton téléphone : elle ne nous est jamais envoyée.
+```
+
+### Note pour l'examinateur (1.3.0)
+
+```
+The new "Autour" tab lists stories about places within walking distance. Location is requested only when the user taps "Continuer" in that tab, used while the app is open, and processed on device: it is never sent to our servers. Stories cover French cities only. To test, simulate a location such as Bordeaux (44.8412, -0.5700).
+```
 
 Version 1.1.0.
 
@@ -193,6 +211,14 @@ ce champ, et un examinateur clique dessus.
 
 L'URL marketing peut rester vide tant qu'elle pointerait sur la même page :
 deux liens identiques n'apportent rien à personne.
+
+## Confidentialité de l'app (App Privacy) — 1.3.0
+
+Rien à ajouter pour « Autour de moi ». Apple ne tient pas pour « collectée » une
+donnée traitée seulement sur l'appareil
+(https://developer.apple.com/app-store/app-privacy-details/). Ne pas cocher
+« Location ». Les anecdotes ouvertes depuis l'onglet relèvent de « Product
+Interaction », déjà déclaré.
 
 ## Confidentialité de l'app (App Privacy) — à ajouter pour la 1.2.0
 
