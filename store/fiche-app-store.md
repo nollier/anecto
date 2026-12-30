@@ -102,7 +102,7 @@ Si la tienne n'y est pas encore, tu peux la demander en une touche. Sa productio
 
 AUTOUR DE MOI
 
-Tu te promènes ? L'onglet « Autour » te montre les histoires des lieux à quelques minutes à pied, avec la distance et le chemin sur ton plan.
+Tu te promènes ? L'onglet « Autour » te montre les histoires des lieux à quelques minutes à pied, avec leur photo et la distance. Pars pour une balade de 30 minutes ou d'une heure, explore une autre ville, et compte les lieux que tu as découverts.
 
 TA SÉRIE
 
@@ -130,7 +130,7 @@ Version 1.3.0.
 ```
 AUTOUR DE MOI
 
-Un nouvel onglet te montre les histoires des lieux à quelques minutes à pied de toi. Ta position reste sur ton téléphone : elle ne nous est jamais envoyée.
+Un nouvel onglet te montre les histoires des lieux à quelques minutes à pied de toi. Pars pour une balade de 30 minutes ou d'une heure, explore une autre ville et compte les lieux que tu as découverts. Ta position reste sur ton téléphone : elle ne nous est jamais envoyée.
 ```
 
 ### Note pour l'examinateur (1.3.0)

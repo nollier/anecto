@@ -23,7 +23,10 @@ export type TypeEvenement =
   | 'maj_plus_tard'
   | 'autour_affiche'
   | 'autour_refuse'
-  | 'autour_lue';
+  | 'autour_lue'
+  | 'autour_ville'
+  | 'autour_balade'
+  | 'autour_balade_finie';
 
 /**
  * Note un événement de mesure dans `evenements`.

@@ -46,7 +46,7 @@ async function situee(id: string, nom = 'Halles', lat = 45.763, lng = 4.85) {
     [id, lat, lng, nom],
   );
 }
-type Ligne = { id: string; lieu: string; titre: string; lue: boolean };
+type Ligne = { id: string; lieu: string; titre: string; accroche: string; photo: { url: string } | null; lue: boolean };
 const lieux = async () => (await db.query<{ l: Ligne[] }>('select public.lieux_autour() as l')).rows[0].l;
 const lire = async (id: string) =>
   (await db.query<{ a: { title: string; image: unknown } | null }>('select public.lire_anecdote_autour($1) as a', [id])).rows[0].a;
@@ -63,6 +63,19 @@ test('la liste ne montre que les anecdotes validées et situées', async () => {
   await db.query("insert into public.lieux_anecdotes (anecdote_id, motif) values ($1, 'Article sans position')", [sans]);
   await anecdote(db, 'pas cherchée');
   assert.deepEqual((await lieux()).map((l) => [l.id, l.titre, l.lieu, l.lue]), [[oui, 'oui', 'Halles', false]]);
+});
+
+test('la photo accompagne le lieu une fois publiée, jamais avant ni en aperçu d’un autre', async () => {
+  await lecteur(db, 1);
+  const id = await anecdote(db, 'proche', { hook: 'Une phrase' });
+  await situee(id);
+  await db.query("insert into public.anecdote_images (anecdote_id, url, statut) values ($1, 'u', 'a_verifier')", [id]);
+  assert.deepEqual((await lieux()).map((l) => [l.accroche, l.photo]), [['Une phrase', null]]);
+  await db.exec("update public.anecdote_images set statut = 'publiee', apercu_pour = gen_random_uuid()");
+  assert.equal((await lieux())[0].photo, null);
+  await db.exec('update public.anecdote_images set apercu_pour = null');
+  assert.equal((await lieux())[0].photo?.url, 'u');
+  await db.exec('truncate public.anecdote_images');
 });
 
 test('plus de 1 000 lieux arrivent tous', async () => {
@@ -181,7 +194,7 @@ test('un compte lit la version disponible, mais ne la change pas', async () => {
 });
 
 test('les nouvelles mesures sont acceptées, avec les anciennes', async () => {
-  for (const type of ['bilan_partage', 'maj_ouverte', 'autour_lue']) {
+  for (const type of ['bilan_partage', 'maj_ouverte', 'autour_lue', 'autour_balade_finie']) {
     await db.query('insert into public.evenements (type) values ($1)', [type]);
   }
   await assert.rejects(db.query("insert into public.evenements (type) values ('inconnu')"), /check/);

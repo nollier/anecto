@@ -42,7 +42,8 @@ alter table public.lectures_autour enable row level security;
 revoke all on table public.lectures_autour from public, anon, authenticated;
 grant select on table public.lectures_autour to service_role;
 
--- 3. Les lieux, tous d'un coup. Un tableau JSON et pas des lignes : PostgREST
+-- 3. Les lieux, tous d'un coup, avec leur photo : demander le détail des seuls
+-- lieux proches dirait où est le lecteur. Un tableau JSON et pas des lignes : PostgREST
 -- coupe à 1 000 lignes sans le dire.
 create or replace function public.lieux_autour()
 returns jsonb
@@ -63,7 +64,25 @@ begin
              'lng', l.lng,
              'lieu', l.nom,
              'titre', a.title,
+             'accroche', a.hook,
              'ville', a.city,
+             'photo', (
+               select jsonb_build_object(
+                        'url', i.url,
+                        'largeur', i.largeur,
+                        'hauteur', i.hauteur,
+                        'auteur', i.auteur,
+                        'licence', i.licence,
+                        'url_source', i.url_source,
+                        'texte_alternatif', i.texte_alternatif,
+                        'statut', i.statut,
+                        'type_vue', i.type_vue
+                      )
+                 from public.anecdote_images i
+                where i.anecdote_id = a.id
+                  and i.statut = 'publiee'
+                  and (i.apercu_pour is null or i.apercu_pour = auth.uid())
+             ),
              'lue', exists (
                select 1 from public.lectures_autour x
                 where x.user_id = auth.uid() and x.anecdote_id = a.id
@@ -355,5 +374,6 @@ alter table public.evenements add constraint evenements_type_check check (type =
   'quiz_affiche', 'quiz_repondu', 'quiz_passe', 'quiz_partage',
   'bilan_ouvert', 'bilan_partage',
   'maj_proposee', 'maj_ouverte', 'maj_plus_tard',
-  'autour_affiche', 'autour_refuse', 'autour_lue'
+  'autour_affiche', 'autour_refuse', 'autour_lue',
+  'autour_ville', 'autour_balade', 'autour_balade_finie'
 ]));
