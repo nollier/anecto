@@ -17,6 +17,7 @@ import { noter } from './src/lib/mesure';
 import { reglerApercu } from './src/lib/ouverture';
 import { doitDemanderConnuPar, signalerQuestionConnuPar } from './src/lib/connuPar';
 import ConnuPar from './src/components/ConnuPar';
+import InvitationMiseAJour from './src/components/InvitationMiseAJour';
 import HomeScreen from './src/screens/HomeScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import HistoryScreen from './src/screens/HistoryScreen';
@@ -24,11 +25,13 @@ import AnecdoteScreen from './src/screens/AnecdoteScreen';
 import AuthScreen from './src/screens/AuthScreen';
 import CommunauteScreen from './src/screens/CommunauteScreen';
 import IdeeScreen from './src/screens/IdeeScreen';
+import AutourScreen from './src/screens/AutourScreen';
 import { TailleLectureProvider } from './src/components/ReglageTaille';
 
 const Tab = createBottomTabNavigator();
 const PileHistorique = createNativeStackNavigator();
 const PileCommunaute = createNativeStackNavigator();
+const PileAutour = createNativeStackNavigator();
 const navigationRef = createNavigationContainerRef();
 
 /**
@@ -61,16 +64,39 @@ function OngletHistorique() {
 
 const ONGLET_DU_JOUR = "Aujourd'hui";
 const ONGLET_COMMUNAUTE = 'Communauté';
+const ONGLET_AUTOUR = 'Autour';
 
 // Sans `tabBarIcon`, react-navigation affiche un rectangle vide en lieu et
 // place de l'icône manquante — visible sur Android, où aucune police système
 // ne comble le trou comme sur iOS.
 const ICONES_ONGLET: Record<string, keyof typeof Ionicons.glyphMap> = {
   [ONGLET_DU_JOUR]: 'today',
+  [ONGLET_AUTOUR]: 'location',
   Historique: 'time',
   [ONGLET_COMMUNAUTE]: 'people',
   Réglages: 'settings',
 };
+
+/** L'onglet Autour : les lieux proches, et l'histoire choisie en écran empilé. */
+function OngletAutour() {
+  return (
+    <PileAutour.Navigator>
+      <PileAutour.Screen name="Lieux" component={AutourScreen} options={{ headerShown: false }} />
+      <PileAutour.Screen
+        name="AnecdoteAutour"
+        component={AnecdoteScreen}
+        options={{
+          title: '',
+          headerBackTitle: 'Autour de moi',
+          headerShadowVisible: false,
+          headerStyle: { backgroundColor: '#fff' },
+          headerTintColor: '#1a1a1a',
+        }}
+      />
+    </PileAutour.Navigator>
+  );
+}
+
 /** L'onglet Communauté : le vote, et la boîte à idées en écran empilé. */
 function OngletCommunaute() {
   return (
@@ -114,6 +140,7 @@ const LIENS = {
     screens: {
       [ONGLET_DU_JOUR]: 'aujourdhui',
       [ONGLET_COMMUNAUTE]: 'communaute',
+      [ONGLET_AUTOUR]: { screens: { Lieux: 'autour' } },
     },
   },
 };
@@ -253,6 +280,7 @@ function Application() {
         })}
       >
         <Tab.Screen name={ONGLET_DU_JOUR} component={HomeScreen} />
+        <Tab.Screen name={ONGLET_AUTOUR} component={OngletAutour} />
         <Tab.Screen name="Historique" component={OngletHistorique} />
         <Tab.Screen name={ONGLET_COMMUNAUTE} component={OngletCommunaute} />
         <Tab.Screen name="Réglages" component={SettingsScreen} />
@@ -266,6 +294,7 @@ function Application() {
           }}
         />
       )}
+      <InvitationMiseAJour />
     </NavigationContainer>
   );
 }

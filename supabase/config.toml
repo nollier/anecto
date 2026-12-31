@@ -41,6 +41,9 @@ verify_jwt = false
 [functions.villes-voisines]
 verify_jwt = false
 
+[functions.situer-anecdotes]
+verify_jwt = false
+
 [functions.relance-retard]
 verify_jwt = false
 

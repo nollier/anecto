@@ -60,6 +60,10 @@ Anecto couvre aujourd'hui une vingtaine de villes françaises, et l'application 
 
 Si la tienne n'y est pas encore, tu peux la demander en une touche. Tu recevras un e-mail le jour où ses anecdotes seront disponibles. Tu peux aussi changer de ville quand tu veux — pour suivre celle où tu passes tes vacances, ou celle où tu as grandi.
 
+AUTOUR DE MOI
+
+Tu te promènes ? L'onglet « Autour » te montre les histoires des lieux à quelques minutes à pied, avec leur photo et la distance. Pars pour une balade de 30 minutes ou d'une heure, explore une autre ville, et compte les lieux que tu as découverts.
+
 TA SÉRIE
 
 L'app compte les jours où tu as lu ton anecdote. Rien de plus : pas de points, pas de niveaux, pas de classement. Juste le plaisir de ne pas casser la série — et l'historique de tout ce que tu as lu, relisible à tout moment.
@@ -68,7 +72,7 @@ CE QU'ANECTO NE FAIT PAS
 
 Pas de publicité. Pas de traceur. Pas de revente de données. Pas de compte à créer avec un mot de passe : tu entres ton adresse e-mail, tu reçois un code, c'est tout.
 
-L'application ne demande jamais ta position. C'est toi qui désignes ta ville, en la cherchant par son nom.
+Ta ville, c'est toi qui la désignes, en la cherchant par son nom. Seul « Autour de moi » te demande ta position, si tu l'ouvres : elle reste sur ton téléphone et ne nous est jamais envoyée.
 
 Tes données sont hébergées dans l'Union européenne. Tu peux supprimer ton compte et tout ce qui s'y rattache depuis les réglages, en deux touches, sans rien demander à personne.
 
@@ -138,5 +142,7 @@ suppression du compte.
 - L'utilisateur peut **demander la suppression** de ses données — oui, avec
   l'URL de la page de suppression.
 - **Aucune** donnée n'est partagée avec des tiers à leurs propres fins.
-- Ne déclare **pas** de localisation : l'app ne demande jamais la position de
-  l'appareil, la ville étant saisie à la main.
+- Localisation : depuis la 1.3.0, l'app lit la position (exacte ou approximative)
+  dans « Autour de moi », au premier plan seulement, et ne l'envoie jamais. Le
+  formulaire porte sur ce qui quitte l'appareil : elle n'est donc pas
+  « collectée ». Relis la définition dans la Play Console avant d'envoyer.

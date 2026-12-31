@@ -17,7 +17,16 @@ export type TypeEvenement =
   | 'quiz_passe'
   | 'quiz_partage'
   | 'bilan_ouvert'
-  | 'bilan_partage';
+  | 'bilan_partage'
+  | 'maj_proposee'
+  | 'maj_ouverte'
+  | 'maj_plus_tard'
+  | 'autour_affiche'
+  | 'autour_refuse'
+  | 'autour_lue'
+  | 'autour_ville'
+  | 'autour_balade'
+  | 'autour_balade_finie';
 
 /**
  * Note un événement de mesure dans `evenements`.
