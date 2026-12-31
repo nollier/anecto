@@ -12,6 +12,7 @@ export default function CarteEndroit({
   endroit,
   surtitre,
   trajet = false,
+  basse = false,
   ouverture,
   onOuvrir,
 }: {
@@ -20,6 +21,8 @@ export default function CarteEndroit({
   surtitre?: string;
   /** Le bouton donne le chemin à pied plutôt que le lieu sur la carte. */
   trajet?: boolean;
+  /** Photo moins haute : la carte reste visible au-dessus. */
+  basse?: boolean;
   ouverture: string | null;
   onOuvrir: (id: string) => void;
 }) {
@@ -40,7 +43,7 @@ export default function CarteEndroit({
         <View>
           <Image
             source={{ uri: rendu.url, headers: ENTETES_IMAGE, cache: 'force-cache' }}
-            style={styles.photo}
+            style={[styles.photo, basse && styles.photoBasse]}
             resizeMode="cover"
             accessible
             accessibilityRole="image"
@@ -115,6 +118,7 @@ export default function CarteEndroit({
 const styles = StyleSheet.create({
   carte: { borderRadius: 16, borderWidth: 1, borderColor: '#e6e1db', backgroundColor: '#fff', overflow: 'hidden' },
   photo: { width: '100%', height: 168, backgroundColor: '#ece5de' },
+  photoBasse: { height: 104 },
   epoque: {
     position: 'absolute',
     left: 10,

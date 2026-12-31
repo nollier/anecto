@@ -1,16 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   AppState,
   FlatList,
   Linking,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused, useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
@@ -38,6 +40,7 @@ import { noter } from '../lib/mesure';
 import { t } from '../lib/textes';
 import type { Anecdote } from '../types';
 import { PropositionBalade, SuiviBalade } from '../components/BaladeAutour';
+import CarteAutour from '../components/CarteAutour';
 import CarteEndroit from '../components/CarteEndroit';
 
 /**
@@ -46,6 +49,7 @@ import CarteEndroit from '../components/CarteEndroit';
  */
 type Etat = 'attente' | 'expliquer' | 'reglages' | 'coupee' | 'introuvable' | 'pret';
 type Mode = 'pres' | 'villes';
+type Affichage = 'carte' | 'liste';
 
 /** Revenir sur l'onglet ne relance ni le GPS ni le téléchargement à chaque fois. */
 const FRAICHEUR_POSITION_MS = 60_000;
@@ -61,6 +65,10 @@ export default function AutourScreen() {
   const navigation = useNavigation<any>();
   const insets = useSafeAreaInsets();
   const liste = useRef<FlatList<Endroit>>(null);
+  const visible = useIsFocused();
+  const [affichage, setAffichage] = useState<Affichage>('carte');
+  const [choisi, setChoisi] = useState<string | null>(null);
+  const [hauteurFiche, setHauteurFiche] = useState(0);
   const [mode, setMode] = useState<Mode>('pres');
   const [ville, setVille] = useState<string | null>(null);
   const [etat, setEtat] = useState<Etat>('attente');
@@ -141,6 +149,11 @@ export default function AutourScreen() {
     }, [chargerLieux, situer]),
   );
 
+  // Un lecteur d'écran ne parcourt pas une carte : la liste d'abord.
+  useEffect(() => {
+    void AccessibilityInfo.isScreenReaderEnabled().then((actif) => actif && setAffichage('liste'));
+  }, []);
+
   // Une balade commencée avant que le téléphone ne ferme l'app.
   useEffect(() => {
     void relireBalade().then((gardee) => gardee && setBalade((b) => b ?? gardee));
@@ -149,6 +162,8 @@ export default function AutourScreen() {
   const precise = releve?.precision == null || releve.precision <= PRECISION_MAX_M;
   const vue = useMemo(() => (releve && lieux ? autour(lieux, releve) : null), [lieux, releve]);
   const carnet = useMemo(() => villes(lieux ?? []), [lieux]);
+  // Sur la carte, tous les lieux : on peut s'éloigner et voir plus loin.
+  const partout = useMemo(() => (releve && lieux ? endroits(lieux, releve) : []), [lieux, releve]);
   const deVille = useMemo(() => (lieux && ville ? endroitsDeVille(lieux, ville) : []), [lieux, ville]);
   const balades = useMemo(() => {
     if (!releve || !lieux || !precise) return [];
@@ -203,17 +218,20 @@ export default function AutourScreen() {
   function choisirMode(m: Mode) {
     setMode(m);
     setVille(null);
+    setChoisi(null);
     enHaut();
   }
 
   function choisirVille(v: string | null) {
     if (v) noter('autour_ville');
     setVille(v);
+    setChoisi(null);
     enHaut();
   }
 
   function suivre(b: BaladeEnCours | null) {
     setBalade(b);
+    setChoisi(null);
     // Une balade finie ne revient pas à la prochaine ouverture.
     void garderBalade(b && b.index < b.etapes.length ? b : null);
     enHaut();
@@ -250,32 +268,52 @@ export default function AutourScreen() {
     return etat === 'pret' && vue && !vue.aPied && vue.endroits.length > 0 ? t('autour.introLoin') : t('autour.intro');
   }
 
+  const surLaCarte = pres ? partout : enBalade ? etapes : deVille;
+  const cartePossible = enBalade ? !!etape : cartes.length > 0;
+  const enCarte = affichage === 'carte' && cartePossible;
+
+  const titre = (
+    <View style={styles.titreLigne}>
+      <Text style={styles.titre} accessibilityRole="header">
+        {t('autour.titre')}
+      </Text>
+      {cartePossible && (
+        <TouchableOpacity
+          style={styles.bascule}
+          accessibilityRole="button"
+          onPress={() => setAffichage(enCarte ? 'liste' : 'carte')}
+        >
+          <Ionicons name={enCarte ? 'list' : 'map-outline'} size={18} color="#b3402f" />
+          <Text style={styles.basculeTexte}>{t(enCarte ? 'carte.versListe' : 'carte.versCarte')}</Text>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+  const modes = !enBalade && (
+    <View style={styles.modes} accessibilityRole="tablist">
+      {(['pres', 'villes'] as const).map((m) => (
+        <TouchableOpacity
+          key={m}
+          style={[styles.mode, m === mode && styles.modeActif]}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: m === mode }}
+          onPress={() => choisirMode(m)}
+        >
+          <Text style={[styles.modeTexte, m === mode && styles.modeTexteActif]}>
+            {t(m === 'pres' ? 'autour.modePres' : 'autour.modeVilles')}
+          </Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+
   const entete = (
     <View style={styles.entete}>
       <View style={styles.titres}>
-        <Text style={styles.titre} accessibilityRole="header">
-          {t('autour.titre')}
-        </Text>
+        {titre}
         {!enBalade && <Text style={styles.intro}>{intro()}</Text>}
       </View>
-
-      {!enBalade && (
-        <View style={styles.modes} accessibilityRole="tablist">
-          {(['pres', 'villes'] as const).map((m) => (
-            <TouchableOpacity
-              key={m}
-              style={[styles.mode, m === mode && styles.modeActif]}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: m === mode }}
-              onPress={() => choisirMode(m)}
-            >
-              <Text style={[styles.modeTexte, m === mode && styles.modeTexteActif]}>
-                {t(m === 'pres' ? 'autour.modePres' : 'autour.modeVilles')}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      )}
+      {modes}
 
       {enBalade && (
         <SuiviBalade
@@ -361,6 +399,95 @@ export default function AutourScreen() {
       )}
     </View>
   );
+
+  if (enCarte) {
+    const fiche = enBalade ? etape : surLaCarte.find((e) => e.cle === choisi);
+    const distance = fiche && releve && mode === 'pres' ? libelleDistance(distanceM(releve, fiche), precise) : undefined;
+    const rang = enBalade ? t('balade.etape', { rang: balade.index + 1, total: etapes.length }) : undefined;
+    return (
+      <View style={styles.container}>
+        <View style={[styles.enteteCarte, { paddingTop: insets.top + 12 }]}>
+          {titre}
+          {modes}
+          {!enBalade && ville && (
+            <View style={styles.villeCarte}>
+              {compteur && (
+                <Text style={[styles.compteurTexte, styles.villeCarteTexte]}>{t('autour.compteur', { ...compteur })}</Text>
+              )}
+              <TouchableOpacity style={styles.changer} accessibilityRole="button" onPress={() => choisirVille(null)}>
+                <Text style={styles.changerTexte}>{t('autour.choisirVille')}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+        <View style={styles.zoneCarte}>
+          <CarteAutour
+            // Une autre ville ou une balade : la carte repart sur son cadre.
+            key={enBalade ? `balade-${balade.debut}` : (ville ?? 'pres')}
+            endroits={surLaCarte}
+            vises={pres && releve ? [releve, ...cartes] : surLaCarte}
+            ici={mode === 'pres' ? releve : null}
+            suivreIci={visible && mode === 'pres' && !!releve}
+            choisi={choisi}
+            onChoisir={setChoisi}
+            onEchec={() => {
+              setAffichage('liste');
+              alerteReseau(t('carte.erreur'));
+            }}
+            balade={enBalade ? { etapes, index: balade.index } : undefined}
+            basLibre={fiche ? hauteurFiche : 0}
+          />
+          <View
+            style={styles.bas}
+            pointerEvents="box-none"
+            onLayout={(e) => setHauteurFiche(Math.round(e.nativeEvent.layout.height))}
+          >
+            {fiche && !enBalade && (
+              <TouchableOpacity
+                style={styles.fermer}
+                accessibilityRole="button"
+                accessibilityLabel={t('carte.fermer')}
+                onPress={() => setChoisi(null)}
+              >
+                <Ionicons name="close" size={22} color="#1a1a1a" />
+              </TouchableOpacity>
+            )}
+            {fiche && (
+              <ScrollView style={styles.fiche} bounces={false}>
+                <CarteEndroit
+                  key={fiche.cle}
+                  endroit={fiche}
+                  surtitre={[rang, distance].filter(Boolean).join(' · ')}
+                  trajet={enBalade}
+                  basse
+                  ouverture={ouverture}
+                  onOuvrir={ouvrir}
+                />
+              </ScrollView>
+            )}
+            {enBalade && (
+              <View style={styles.actions}>
+                <TouchableOpacity style={styles.arreter} accessibilityRole="button" onPress={() => suivre(null)}>
+                  <Text style={styles.arreterTexte}>{t('carte.arreter')}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.bouton, styles.suivante]}
+                  accessibilityRole="button"
+                  onPress={() => allerA(balade.index + 1)}
+                >
+                  <Text style={styles.boutonTexte}>
+                    {t(balade.index === etapes.length - 1 ? 'balade.terminer' : 'balade.suivante')}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+            {!fiche && pres && !precise && <Text style={[styles.note, styles.noteCarte]}>{t('autour.approximative')}</Text>}
+            {!fiche && pres && balades.length > 0 && <PropositionBalade balades={balades} onPartir={partir} />}
+          </View>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <FlatList
@@ -454,6 +581,48 @@ const styles = StyleSheet.create({
   entete: { gap: 16 },
   titres: { gap: 6 },
   titre: { fontSize: 28, lineHeight: 34, fontWeight: '800', letterSpacing: -0.4, color: '#1a1a1a' },
+  titreLigne: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  bascule: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: '#fbeeeb',
+  },
+  basculeTexte: { fontSize: 15, fontWeight: '700', color: '#b3402f' },
+  enteteCarte: { gap: 10, paddingHorizontal: 20, paddingBottom: 12 },
+  villeCarte: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  villeCarteTexte: { flex: 1, minWidth: 0 },
+  zoneCarte: { flex: 1, overflow: 'hidden' },
+  bas: { position: 'absolute', left: 12, right: 12, bottom: 12, maxHeight: '72%', gap: 10 },
+  fiche: { flexGrow: 0, flexShrink: 1, borderRadius: 16 },
+  fermer: {
+    alignSelf: 'flex-end',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#e6e1db',
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actions: { flexDirection: 'row', gap: 10 },
+  arreter: {
+    minHeight: 52,
+    paddingHorizontal: 18,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e6e1db',
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  arreterTexte: { fontSize: 16, fontWeight: '600', color: '#6a605b' },
+  suivante: { flex: 1, marginTop: 0 },
+  noteCarte: { padding: 10, borderRadius: 12, overflow: 'hidden', backgroundColor: '#fff' },
   intro: { fontSize: 16, lineHeight: 23, color: '#6a605b' },
   modes: { flexDirection: 'row', gap: 3, padding: 3, borderRadius: 13, backgroundColor: '#efeae4' },
   mode: { flex: 1, minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },

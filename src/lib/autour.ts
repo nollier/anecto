@@ -118,6 +118,13 @@ export function lienTrajet(e: Position, plateforme: string): string {
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(point)}&travelmode=walking`;
 }
 
+/** Le rectangle qui contient tous les points : [ouest, sud, est, nord]. */
+export function cadre(points: Position[]): [number, number, number, number] {
+  const lats = points.map((p) => p.lat);
+  const lngs = points.map((p) => p.lng);
+  return [Math.min(...lngs), Math.min(...lats), Math.max(...lngs), Math.max(...lats)];
+}
+
 const RANG_VUE = { actuel: 0, inconnu: 1, epoque: 2 } as const;
 
 /** Les photos de l'endroit, celle qui aide à le reconnaître d'abord : la vue actuelle. */
@@ -133,7 +140,7 @@ export interface VilleAExplorer {
   total: number;
 }
 
-const decouvert = (e: Endroit) => e.histoires.some((h) => h.lue);
+export const decouvert = (e: Endroit) => e.histoires.some((h) => h.lue);
 
 /** Les villes qui ont des lieux, par ordre alphabétique, avec leur compteur. */
 export function villes(lieux: LieuAnecdote[]): VilleAExplorer[] {

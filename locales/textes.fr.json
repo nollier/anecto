@@ -132,5 +132,11 @@
   "balade.arreter": "Arrêter la balade",
   "balade.finie": "Belle balade !",
   "balade.finieTexte": "{nombre} lieux que tu ne regarderas plus pareil.",
-  "balade.revenir": "Revenir aux lieux proches"
+  "balade.revenir": "Revenir aux lieux proches",
+  "carte.versCarte": "Carte",
+  "carte.versListe": "Liste",
+  "carte.recentrer": "Revenir à ma position",
+  "carte.fermer": "Fermer la fiche",
+  "carte.arreter": "Arrêter",
+  "carte.erreur": "La carte n'a pas pu se charger. Voici la liste des lieux."
 }
