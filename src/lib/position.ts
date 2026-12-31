@@ -59,3 +59,24 @@ export async function releverPosition(): Promise<ResultatReleve> {
   const derniere = await Location.getLastKnownPositionAsync({ maxAge: AGE_MAX_MS }).catch(() => null);
   return derniere ? { releve: enReleve(derniere) } : { probleme: 'introuvable' };
 }
+
+/**
+ * Suit le lecteur tant que l'écran est ouvert, pour savoir quand il arrive à un
+ * lieu. L'accès doit être déjà accordé. Rend de quoi arrêter.
+ */
+export function suivrePosition(surReleve: (r: Releve) => void): () => void {
+  let fini = false;
+  let abonnement: Location.LocationSubscription | null = null;
+  Location.watchPositionAsync({ accuracy: Location.Accuracy.High, distanceInterval: 10 }, (p) => {
+    if (!fini) surReleve(enReleve(p));
+  })
+    .then((a) => {
+      if (fini) a.remove();
+      else abonnement = a;
+    })
+    .catch(() => undefined);
+  return () => {
+    fini = true;
+    abonnement?.remove();
+  };
+}

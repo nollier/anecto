@@ -135,15 +135,15 @@ export function photosEndroit(e: Pick<Endroit, 'histoires'>): PhotoAnecdote[] {
 
 export interface VilleAExplorer {
   ville: string;
-  /** Endroits dont au moins une histoire est lue. */
+  /** Endroits acquis : une histoire lue, ou le critère donné à `villes`. */
   decouverts: number;
   total: number;
 }
 
-export const decouvert = (e: Endroit) => e.histoires.some((h) => h.lue);
+const decouvert = (e: Endroit) => e.histoires.some((h) => h.lue);
 
 /** Les villes qui ont des lieux, par ordre alphabétique, avec leur compteur. */
-export function villes(lieux: LieuAnecdote[]): VilleAExplorer[] {
+export function villes(lieux: LieuAnecdote[], acquis: (e: Endroit) => boolean = decouvert): VilleAExplorer[] {
   const parVille = new Map<string, LieuAnecdote[]>();
   for (const l of lieux) {
     const deja = parVille.get(l.ville);
@@ -153,7 +153,7 @@ export function villes(lieux: LieuAnecdote[]): VilleAExplorer[] {
   return [...parVille]
     .map(([ville, siens]) => {
       const tous = endroits(siens, siens[0]);
-      return { ville, decouverts: tous.filter(decouvert).length, total: tous.length };
+      return { ville, decouverts: tous.filter(acquis).length, total: tous.length };
     })
     .sort((a, b) => a.ville.localeCompare(b.ville, 'fr'));
 }
@@ -233,12 +233,17 @@ function tracer(candidats: Endroit[], ici: Position, duree: DureeBalade): Endroi
 }
 
 /**
- * Une boucle à pied qui tient dans la durée. Les lieux déjà découverts ne
+ * Une boucle à pied qui tient dans la durée. Les lieux déjà acquis ne
  * servent que s'il n'y a pas assez de nouveaux. Null : pas assez de lieux.
  */
-export function proposerBalade(lieux: LieuAnecdote[], ici: Position, duree: DureeBalade): Balade | null {
+export function proposerBalade(
+  lieux: LieuAnecdote[],
+  ici: Position,
+  duree: DureeBalade,
+  acquis: (e: Endroit) => boolean = decouvert,
+): Balade | null {
   const aPortee = endroits(lieux, ici).filter((e) => minutesBoucle(ici, [e]) <= duree);
-  let etapes = tracer(aPortee.filter((e) => !decouvert(e)), ici, duree);
+  let etapes = tracer(aPortee.filter((e) => !acquis(e)), ici, duree);
   if (etapes.length < ETAPES_MIN) etapes = tracer(aPortee, ici, duree);
   if (etapes.length < ETAPES_MIN) return null;
   return { duree, minutes: Math.round(minutesBoucle(ici, etapes)), etapes };

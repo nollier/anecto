@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { lienPlan, lienTrajet, photosEndroit, type Endroit } from '../lib/autour';
@@ -13,6 +13,7 @@ export default function CarteEndroit({
   surtitre,
   trajet = false,
   basse = false,
+  gain,
   ouverture,
   onOuvrir,
 }: {
@@ -23,6 +24,8 @@ export default function CarteEndroit({
   trajet?: boolean;
   /** Photo moins haute : la carte reste visible au-dessus. */
   basse?: boolean;
+  /** Le macaron à gagner ici. */
+  gain?: ReactNode;
   ouverture: string | null;
   onOuvrir: (id: string) => void;
 }) {
@@ -110,6 +113,7 @@ export default function CarteEndroit({
             )}
           </TouchableOpacity>
         ))}
+        {gain}
       </View>
     </View>
   );
