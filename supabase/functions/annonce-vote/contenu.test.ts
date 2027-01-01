@@ -71,12 +71,31 @@ test("sans nouveauté livrée, l'email reste celui d'un simple vote", () => {
 
 test('le rappel liste les options sans résultat et garde la désinscription', async () => {
   const { messageRappelEmail } = await import('./contenu.ts');
-  const { sujet, texte, html } = messageRappelEmail(campagne, 'https://x/desinscription?u=1&t=2');
+  const { sujet, texte, html } = messageRappelEmail(
+    campagne,
+    'https://x/desinscription?u=1&t=2',
+    new Date('2026-12-14T08:00:00Z')
+  );
   assert.equal(sujet, 'Anecto : dernier jour pour voter');
   assert.match(texte, /ce soir minuit/);
   assert.match(texte, /- Suivre 2 villes : Ta ville et une autre/);
   assert.doesNotMatch(texte, /%/);
   assert.match(html, /u=1&amp;t=2/);
+});
+
+test('avant le jour de clôture, le rappel donne la date et jamais « ce soir »', async () => {
+  const { messageRappelEmail } = await import('./contenu.ts');
+  const c = { ...campagne, numero: 3, fin: '2027-01-04T23:00:00Z' };
+  const avant = messageRappelEmail(c, 'https://x/d', new Date('2027-01-01T08:00:00Z'));
+  assert.equal(avant.sujet, "Anecto : tu as jusqu'au 4 janvier pour voter");
+  assert.match(avant.texte, /^Le vote se termine lundi 4 janvier à 23 h 59\n/);
+  assert.match(avant.texte, /jusqu'au lundi 4 janvier, 23 h 59, pour choisir/);
+  assert.match(avant.html, /Clôture lundi 4 janvier à 23 h 59/);
+  assert.doesNotMatch(avant.sujet + avant.texte + avant.html, /ce soir|dernier jour/);
+  // 23 h 30 UTC le 3 = déjà le 4 à Paris.
+  const jourJ = messageRappelEmail(c, 'https://x/d', new Date('2027-01-03T23:30:00Z'));
+  assert.equal(jourJ.sujet, 'Anecto : dernier jour pour voter');
+  assert.match(jourJ.texte, /jusqu'à ce soir minuit/);
 });
 
 test("le bouton des emails de vote ouvre l'app sur la Communauté", async () => {
