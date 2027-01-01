@@ -86,17 +86,20 @@ export default function HistoryScreen() {
   );
 
   async function loadHistory() {
-    const { data: userData } = await supabase.auth.getUser();
-    if (!userData.user) {
+    // La session du téléphone suffit : la base vérifie le jeton à chaque appel.
+    const { data: auth } = await supabase.auth.getSession();
+    const lecteur = auth.session?.user.id;
+    if (!lecteur) {
       setLoading(false);
       setRefreshing(false);
       return;
     }
 
+    const compteurs = Promise.all([supabase.rpc('mes_statistiques'), chargerBilan()]);
     const { data, error } = await supabase
       .from('user_anecdote_history')
       .select('id, user_id, anecdote_id, sent_at, sent_on, read_at, anecdote:anecdotes(*)')
-      .eq('user_id', userData.user.id)
+      .eq('user_id', lecteur)
       .order('sent_at', { ascending: false })
       .returns<HistoryRow[]>();
 
@@ -147,10 +150,7 @@ export default function HistoryScreen() {
       );
     }
 
-    const [{ data: mesures }, annee] = await Promise.all([
-      supabase.rpc('mes_statistiques'),
-      chargerBilan(),
-    ]);
+    const [{ data: mesures }, annee] = await compteurs;
     setBilan(annee);
     const mesuresLues = (mesures as Statistiques[] | null)?.[0] ?? null;
     setStats(mesuresLues);
