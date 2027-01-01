@@ -39,7 +39,7 @@ import {
 import { garderBalade, relireBalade } from '../lib/baladeEnCours';
 import { garderCarnet, relireCarnet } from '../lib/carnet';
 import { CARNET_VIDE, ajouterBalade, ajouterMacaron, aPortee, paliers, testeurMacaron, typeLieu, type Carnet } from '../lib/macarons';
-import { accesPosition, demanderPosition, releverPosition, suivrePosition, type Releve } from '../lib/position';
+import { accesPosition, demanderPosition, dernierePosition, releverPosition, suivrePosition, type Releve } from '../lib/position';
 import { alerteReseau, notifierErreurSession } from '../lib/avisMagasin';
 import { noter } from '../lib/mesure';
 import { t } from '../lib/textes';
@@ -137,8 +137,17 @@ export default function AutourScreen() {
       }
       // Une liste déjà affichée reste en place pendant la nouvelle mesure.
       setEtat((e) => (e === 'pret' ? e : 'attente'));
-      const position = await releverPosition();
+      // La mesure part tout de suite ; la carte s'ouvre sans l'attendre.
+      const mesure = releverPosition();
+      const provisoire = releveLe.current === 0 ? await dernierePosition() : null;
+      if (provisoire) {
+        setReleve((r) => r ?? provisoire);
+        setEtat('pret');
+      }
+      const position = await mesure;
       if ('probleme' in position) {
+        // Introuvable, mais une position récente est affichée : on la garde.
+        if (provisoire && position.probleme === 'introuvable') return;
         setEtat(position.probleme);
         return;
       }
@@ -311,6 +320,8 @@ export default function AutourScreen() {
   const villeProche = vue?.aPied ? vue.endroits[0]?.ville : null;
   const compteur = compteurs.find((v) => v.ville === (enBalade ? etape?.ville : pres ? villeProche : ville));
   const ici = direct ?? releve;
+  // Là où il est vraiment : la dernière position connue ne donne pas de macaron.
+  const surPlace = direct ?? (releve?.provisoire ? null : releve);
 
   function intro() {
     if (mode === 'villes') return t('autour.introVille');
@@ -334,8 +345,8 @@ export default function AutourScreen() {
 
   function etatMacaron(e: Endroit): EtatMacaron {
     if (gagne(e)) return 'gagne';
-    if (!ici) return 'sansPosition';
-    return aPortee(distanceM(ici, e), ici.precision) ? 'portee' : 'loin';
+    if (!surPlace) return ici ? 'loin' : 'sansPosition';
+    return aPortee(distanceM(surPlace, e), surPlace.precision) ? 'portee' : 'loin';
   }
 
   function valider(e: Endroit) {
@@ -552,7 +563,7 @@ export default function AutourScreen() {
           endroits={surLaCarte}
           gagne={gagne}
           vises={fiche && !enBalade ? [fiche] : enBalade ? etapes : pres && releve ? [releve, ...cartes] : surLaCarte}
-          ici={ici}
+          ici={surPlace}
           visible={visible}
           choisi={choisi}
           onChoisir={(cle) => {
@@ -633,7 +644,7 @@ export default function AutourScreen() {
           contentContainerStyle={styles.contenuListe}
           data={enListe}
           keyExtractor={(e) => e.cle}
-          extraData={[choisi, ouverture, ici, gagne]}
+          extraData={[choisi, ouverture, ici, surPlace, gagne]}
           ListHeaderComponent={
             <View style={styles.avantListe}>
               {pres && !precise && <Text style={styles.note}>{t('autour.approximative')}</Text>}

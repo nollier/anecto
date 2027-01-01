@@ -199,28 +199,27 @@ export default function HomeScreen() {
   );
 
   async function loadTodayAnecdote() {
-    const { data: userData } = await supabase.auth.getUser();
-    if (!userData.user) {
+    // La session du téléphone, pas `getUser` : la base vérifie le jeton à
+    // chaque appel, un aller-retour de plus n'apporterait rien.
+    const { data: auth } = await supabase.auth.getSession();
+    const lecteur = auth.session?.user.id;
+    if (!lecteur) {
       setLoading(false);
       return;
     }
-    setUserId(userData.user.id);
-
-    // Sans ville, l'écran vide doit dire quoi faire plutôt que « rien à lire ».
-    const { data: profil } = await supabase
-      .from('profiles')
-      .select('city')
-      .eq('id', userData.user.id)
-      .maybeSingle();
-
-    setProfilConfigure(!!profil?.city);
-    setVillePrincipale(profil?.city ?? '');
+    setUserId(lecteur);
 
     // Toute la logique vit dans une fonction Postgres : rotation, exclusion de
     // ce que l'utilisateur a déjà lu, incrément du compteur et écriture de
     // l'historique, en une transaction. Rouvrir l'onglet dans la journée
     // renvoie la même anecdote plutôt que d'en consommer une de plus.
-    const { data, error } = await supabase.rpc('get_daily_anecdote');
+    const [{ data: profil }, { data, error }] = await Promise.all([
+      // Sans ville, l'écran vide doit dire quoi faire plutôt que « rien à lire ».
+      supabase.from('profiles').select('city').eq('id', lecteur).maybeSingle(),
+      supabase.rpc('get_daily_anecdote'),
+    ]);
+    setProfilConfigure(!!profil?.city);
+    setVillePrincipale(profil?.city ?? '');
     if (error) {
       console.error(error);
       notifierErreurSession();
@@ -228,9 +227,20 @@ export default function HomeScreen() {
 
     const dujour = (data as Anecdote | null) ?? null;
 
+    // Tout ce qui suit attend que l'anecdote du jour soit servie (elle ne
+    // compte plus dans ce qu'il reste à lire, ni parmi les choix de demain),
+    // mais pas le reste : on le demande d'un coup, et on l'affiche d'un coup,
+    // pour ne rien décaler.
+    const suite = Promise.all([
+      chargerVoisinage(),
+      chargerAnecdoteVille2(),
+      dujour ? chargerChoixDemain() : null,
+      marquerPuisCompter(dujour),
+    ]);
+
     // Le quiz se décide avant d'afficher quoi que ce soit : sans ça, le texte
     // apparaîtrait une fraction de seconde avant la question qui le précède.
-    const etatQuiz = dujour ? await chargerEtatQuiz(dujour, userData.user.id) : { phase: 'aucun' as const };
+    const etatQuiz = dujour ? await chargerEtatQuiz(dujour, lecteur) : { phase: 'aucun' as const };
     if (etatQuiz.phase === 'question') {
       finDuTexte.current = null;
       noter('quiz_affiche', { anecdote_id: dujour!.id });
@@ -241,36 +251,7 @@ export default function HomeScreen() {
     if ((dujour?.id ?? null) !== dernierDuJour.current) setOnglet('principale');
     dernierDuJour.current = dujour?.id ?? null;
 
-    // L'anecdote est à l'écran : c'est ici, et nulle part ailleurs, qu'une
-    // lecture est constatée. Le cron d'envoi ne marque plus rien — c'était
-    // tout le problème de l'ancienne série, qui comptait des jours où
-    // personne n'avait ouvert l'app.
-    if (dujour) {
-      const { error: erreurLecture } = await supabase.rpc('marquer_anecdote_lue', {
-        p_anecdote_id: dujour.id,
-      });
-      // Un marquage qui échoue en silence, c'est la série qui se remet à
-      // mentir sans que personne ne le voie — la panne qu'on vient de corriger.
-      if (erreurLecture) console.error(erreurLecture);
-    }
-
-    // Après le marquage, jamais avant : c'est lui qui fait passer la série
-    // de 2 à 3 le jour même, sans quoi l'écran afficherait le compte d'hier.
-    const statsDuJour = await chargerStats();
-    // Seulement au passage de 5, deux secondes plus tard. Pas à chaque
-    // ouverture d'une série déjà haute.
-    if (statsDuJour) void signalerSerie(statsDuJour.serie);
-
-    // Après l'anecdote du jour : celle qu'on vient de servir ne compte plus
-    // dans ce qu'il reste à lire, ni parmi les choix de demain. Ensemble, pour
-    // ne pas allonger l'attente ; affichés d'un coup, pour ne rien décaler.
-    const [autour, ville2, demain, annee] = await Promise.all([
-      chargerVoisinage(),
-      chargerAnecdoteVille2(),
-      dujour ? chargerChoixDemain() : null,
-      dujour ? chargerBilan() : null,
-    ]);
-    const bilanVu = annee ? await bilanDejaVu(annee.annee) : true;
+    const [autour, ville2, demain, { annee, bilanVu }] = await suite;
     setVoisinage(autour);
     setAnecdoteVille2(ville2?.anecdote ?? null);
     if (ville2?.lue) setVille2Lue(ville2.anecdote.id);
@@ -284,6 +265,28 @@ export default function HomeScreen() {
 
     setLoading(false);
     setRefreshing(false);
+  }
+
+  async function marquerPuisCompter(dujour: Anecdote | null) {
+    // L'anecdote arrive à l'écran : c'est ici, et nulle part ailleurs, qu'une
+    // lecture est constatée. Le cron d'envoi ne marque plus rien — c'était
+    // tout le problème de l'ancienne série, qui comptait des jours où
+    // personne n'avait ouvert l'app.
+    if (dujour) {
+      const { error } = await supabase.rpc('marquer_anecdote_lue', { p_anecdote_id: dujour.id });
+      // Un marquage qui échoue en silence, c'est la série qui se remet à
+      // mentir sans que personne ne le voie — la panne qu'on vient de corriger.
+      if (error) console.error(error);
+    }
+
+    // Après le marquage, jamais avant : c'est lui qui fait passer la série
+    // de 2 à 3 le jour même, sans quoi l'écran afficherait le compte d'hier.
+    // Le bilan aussi compte la lecture du jour.
+    const [mesures, annee] = await Promise.all([chargerStats(), dujour ? chargerBilan() : null]);
+    // Seulement au passage de 5, deux secondes plus tard. Pas à chaque
+    // ouverture d'une série déjà haute.
+    if (mesures) void signalerSerie(mesures.serie);
+    return { annee, bilanVu: annee ? await bilanDejaVu(annee.annee) : true };
   }
 
   async function chargerStats(): Promise<Statistiques | null> {
