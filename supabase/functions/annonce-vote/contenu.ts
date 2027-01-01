@@ -46,6 +46,19 @@ export function dernierJour(finIso: string): string {
   return `${j === 1 ? '1er' : j} ${MOIS[m - 1]}`;
 }
 
+/** Vrai si le vote se termine le jour même, en heure de Paris. */
+function finitAujourdhui(finIso: string, maintenant: Date): boolean {
+  const jour = (d: Date) => d.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' });
+  return jour(new Date(new Date(finIso).getTime() - 1000)) === jour(maintenant);
+}
+
+/** « lundi 4 janvier ». */
+function dernierJourSemaine(finIso: string): string {
+  const jour = new Date(new Date(finIso).getTime() - 1000);
+  const semaine = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'long' }).format(jour);
+  return `${semaine} ${dernierJour(finIso)}`;
+}
+
 function echapper(texte: string): string {
   return texte
     .replace(/&/g, '&amp;')
@@ -192,17 +205,26 @@ export function messageEmail(
 }
 
 /**
- * Rappel le jour de la clôture, pour ceux qui n'ont pas encore voté. Sans
- * pourcentages : le résultat en cours ne doit pas orienter le vote.
+ * Rappel pour ceux qui n'ont pas encore voté, le jour de la clôture ou
+ * quelques jours avant. Sans pourcentages : le résultat en cours ne doit pas orienter le vote.
  */
 export function messageRappelEmail(
   c: CampagneAnnonce,
-  lienDesinscription: string
+  lienDesinscription: string,
+  maintenant: Date = new Date()
 ): { sujet: string; texte: string; html: string } {
-  const sujet = 'Anecto : dernier jour pour voter';
-  const titre = 'Le vote se termine ce soir à minuit';
-  const intro =
-    "Tu n'as pas encore voté pour la prochaine nouveauté d'Anecto. Il te reste jusqu'à ce soir minuit pour choisir.";
+  const ceSoir = finitAujourdhui(c.fin, maintenant);
+  const jour = dernierJourSemaine(c.fin);
+  // « 23 h 59 » et pas « minuit » : « lundi à minuit » se lit aussi comme la
+  // nuit de dimanche à lundi.
+  const quand = ceSoir ? 'ce soir à minuit' : `${jour} à 23 h 59`;
+  const sujet = ceSoir
+    ? 'Anecto : dernier jour pour voter'
+    : `Anecto : tu as jusqu'au ${dernierJour(c.fin)} pour voter`;
+  const titre = `Le vote se termine ${quand}`;
+  const intro = `Tu n'as pas encore voté pour la prochaine nouveauté d'Anecto. Il te reste ${
+    ceSoir ? "jusqu'à ce soir minuit" : `jusqu'au ${jour}, 23 h 59,`
+  } pour choisir.`;
   const action = "Pour voter, ouvre Anecto et va dans l'onglet Communauté. Ça prend dix secondes.";
 
   const texte = [
@@ -236,7 +258,7 @@ export function messageRappelEmail(
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:separate">${options}</table>
   <p style="font-size:15px;line-height:1.55;color:#333;margin:10px 0 18px">Pour voter, ouvre Anecto et va dans l'onglet <strong style="color:${k.terracotta}">Communauté</strong>. Ça prend dix secondes.</p>
   <div style="margin:4px 0 10px">${boutonVoter("Voter dans l'app")}</div>
-  <p style="font-size:13px;color:#555;margin:0">Clôture ce soir à minuit.</p>`;
+  <p style="font-size:13px;color:#555;margin:0">Clôture ${quand}.</p>`;
 
   const html = gabarit(`Communauté · Vote n°${c.numero}`, titre, corps, lienDesinscription);
   return { sujet, texte, html };
