@@ -6,6 +6,7 @@
 // technique, et un texte qui rappelle pourquoi ils reçoivent ce message.
 
 import { SMTPClient } from 'https://deno.land/x/denomailer@1.6.0/mod.ts';
+import { partiesMime } from './encodage.ts';
 
 export interface Reglages {
   hote: string;
@@ -96,8 +97,11 @@ export async function ouvrirEnvoi(reglages: Reglages) {
         replyTo: reglages.expediteur,
         to: destinataire,
         subject: encoderSujet(sujet),
-        content: texte,
-        html,
+        // Corps en base64, comme resultat-vote : le quoted-printable de
+        // denomailer plie les longues lignes, et une ligne repliée peut
+        // commencer par « . » (dot-stuffing SMTP), ce qui cassait le lien
+        // de désinscription (« supabaseco » au lieu de « supabase.co »).
+        mimeContent: partiesMime(texte, html),
         headers: entetes,
       });
     },
