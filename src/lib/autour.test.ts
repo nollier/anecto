@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  autour, distanceM, endroits, endroitsDeVille, libelleDistance, lienPlan, lienTrajet, lireBalade, marquerLue,
+  autour, cadre, distanceM, endroits, endroitsDeVille, libelleDistance, lienPlan, lienTrajet, lireBalade, marquerLue,
   minutesAPied, photosEndroit, proposerBalade, villes, type LieuAnecdote,
 } from './autour.ts';
 
@@ -138,4 +138,8 @@ test('une balade gardée se relit pendant quatre heures', () => {
   assert.equal(lireBalade(JSON.stringify({ ...b, index: 4 }), 2_000), null);
   assert.equal(lireBalade('{', 2_000), null);
   assert.equal(lireBalade(null, 2_000), null);
+});
+
+test('le cadre de la carte contient tous les points', () => {
+  assert.deepEqual(cadre([{ lat: 44, lng: -1 }, { lat: 45, lng: 2 }, { lat: 43, lng: 0 }]), [-1, 43, 2, 45]);
 });

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Image, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { lienPlan, lienTrajet, photosEndroit, type Endroit } from '../lib/autour';
@@ -12,6 +12,8 @@ export default function CarteEndroit({
   endroit,
   surtitre,
   trajet = false,
+  basse = false,
+  gain,
   ouverture,
   onOuvrir,
 }: {
@@ -20,6 +22,10 @@ export default function CarteEndroit({
   surtitre?: string;
   /** Le bouton donne le chemin à pied plutôt que le lieu sur la carte. */
   trajet?: boolean;
+  /** Photo moins haute : la carte reste visible au-dessus. */
+  basse?: boolean;
+  /** Le macaron à gagner ici. */
+  gain?: ReactNode;
   ouverture: string | null;
   onOuvrir: (id: string) => void;
 }) {
@@ -40,7 +46,7 @@ export default function CarteEndroit({
         <View>
           <Image
             source={{ uri: rendu.url, headers: ENTETES_IMAGE, cache: 'force-cache' }}
-            style={styles.photo}
+            style={[styles.photo, basse && styles.photoBasse]}
             resizeMode="cover"
             accessible
             accessibilityRole="image"
@@ -107,6 +113,7 @@ export default function CarteEndroit({
             )}
           </TouchableOpacity>
         ))}
+        {gain}
       </View>
     </View>
   );
@@ -115,6 +122,7 @@ export default function CarteEndroit({
 const styles = StyleSheet.create({
   carte: { borderRadius: 16, borderWidth: 1, borderColor: '#e6e1db', backgroundColor: '#fff', overflow: 'hidden' },
   photo: { width: '100%', height: 168, backgroundColor: '#ece5de' },
+  photoBasse: { height: 104 },
   epoque: {
     position: 'absolute',
     left: 10,

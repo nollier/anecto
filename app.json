@@ -53,6 +53,7 @@
           "color": "#C7643F"
         }
       ],
+      "@maplibre/maplibre-react-native",
       [
         "expo-location",
         {

@@ -1,21 +1,25 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   AppState,
   FlatList,
   Linking,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from '../lib/supabase';
 import {
   DUREES_BALADE,
+  MINUTES_MAX,
   PRECISION_MAX_M,
   autour,
   distanceM,
@@ -23,6 +27,7 @@ import {
   endroitsDeVille,
   libelleDistance,
   marquerLue,
+  minutesAPied,
   proposerBalade,
   villes,
   type Balade,
@@ -32,13 +37,20 @@ import {
   type VilleAExplorer,
 } from '../lib/autour';
 import { garderBalade, relireBalade } from '../lib/baladeEnCours';
-import { accesPosition, demanderPosition, releverPosition, type Releve } from '../lib/position';
+import { garderCarnet, relireCarnet } from '../lib/carnet';
+import { CARNET_VIDE, ajouterBalade, ajouterMacaron, aPortee, paliers, testeurMacaron, typeLieu, type Carnet } from '../lib/macarons';
+import { accesPosition, demanderPosition, releverPosition, suivrePosition, type Releve } from '../lib/position';
 import { alerteReseau, notifierErreurSession } from '../lib/avisMagasin';
 import { noter } from '../lib/mesure';
 import { t } from '../lib/textes';
 import type { Anecdote } from '../types';
 import { PropositionBalade, SuiviBalade } from '../components/BaladeAutour';
+import CarteAutour from '../components/CarteAutour';
 import CarteEndroit from '../components/CarteEndroit';
+import EnteteAutour, { LigneLieu, type Affichage } from '../components/EnteteAutour';
+import { FeteMacaron, GainMacaron, type EtatMacaron, type Fete } from '../components/Macaron';
+import { EPINGLES } from '../components/dessinsLieux';
+import type { ParamsCarnet } from './CarnetScreen';
 
 /**
  * Où en est la position. « expliquer » précède la fenêtre du système : elle ne
@@ -59,8 +71,23 @@ const FRAICHEUR_LIEUX_MS = 30 * 60_000;
  */
 export default function AutourScreen() {
   const navigation = useNavigation<any>();
+  const route = useRoute<RouteProp<{ Lieux: { choisi?: string } | undefined }, 'Lieux'>>();
   const insets = useSafeAreaInsets();
+  const { height: hauteurFenetre } = useWindowDimensions();
   const liste = useRef<FlatList<Endroit>>(null);
+  const visible = useIsFocused();
+  const [affichage, setAffichage] = useState<Affichage>('carte');
+  const [choisi, setChoisi] = useState<string | null>(null);
+  const [hauteurFiche, setHauteurFiche] = useState(0);
+  const [hauteurEntete, setHauteurEntete] = useState(0);
+  /** Sans carte lisible, un lieu s'ouvre dans la liste. */
+  const [sansCarte, setSansCarte] = useState(false);
+  const [choixBalade, setChoixBalade] = useState(false);
+  const [carnet, setCarnet] = useState<Carnet>(CARNET_VIDE);
+  const [carnetLu, setCarnetLu] = useState(false);
+  const [fete, setFete] = useState<Fete | null>(null);
+  /** En direct, pour savoir quand on arrive ; `releve` sert aux listes, qui ne doivent pas bouger. */
+  const [direct, setDirect] = useState<Releve | null>(null);
   const [mode, setMode] = useState<Mode>('pres');
   const [ville, setVille] = useState<string | null>(null);
   const [etat, setEtat] = useState<Etat>('attente');
@@ -141,6 +168,38 @@ export default function AutourScreen() {
     }, [chargerLieux, situer]),
   );
 
+  // Un lecteur d'écran ne parcourt pas une carte : la liste d'abord.
+  useEffect(() => {
+    void AccessibilityInfo.isScreenReaderEnabled().then((actif) => {
+      if (!actif) return;
+      setSansCarte(true);
+      setAffichage('liste');
+    });
+  }, []);
+
+  useEffect(() => {
+    void relireCarnet().then((garde) => {
+      if (!garde) return;
+      setCarnet(garde);
+      setCarnetLu(true);
+    });
+  }, []);
+
+  // Le carnet renvoie vers un lieu.
+  const demande = route.params?.choisi;
+  useEffect(() => {
+    if (!demande) return;
+    setChoisi(demande);
+    if (!sansCarte) setAffichage('carte');
+    navigation.setParams({ choisi: undefined });
+  }, [demande, navigation, sansCarte]);
+
+  const accorde = etat === 'pret';
+  useEffect(() => {
+    if (!visible || !accorde) return;
+    return suivrePosition(setDirect);
+  }, [visible, accorde]);
+
   // Une balade commencée avant que le téléphone ne ferme l'app.
   useEffect(() => {
     void relireBalade().then((gardee) => gardee && setBalade((b) => b ?? gardee));
@@ -148,16 +207,19 @@ export default function AutourScreen() {
 
   const precise = releve?.precision == null || releve.precision <= PRECISION_MAX_M;
   const vue = useMemo(() => (releve && lieux ? autour(lieux, releve) : null), [lieux, releve]);
-  const carnet = useMemo(() => villes(lieux ?? []), [lieux]);
+  const gagne = useMemo(() => testeurMacaron(carnet), [carnet]);
+  const compteurs = useMemo(() => villes(lieux ?? [], gagne), [lieux, gagne]);
+  // Sur la carte, tous les lieux : on peut s'éloigner et voir plus loin.
+  const partout = useMemo(() => (releve && lieux ? endroits(lieux, releve) : []), [lieux, releve]);
   const deVille = useMemo(() => (lieux && ville ? endroitsDeVille(lieux, ville) : []), [lieux, ville]);
   const balades = useMemo(() => {
     if (!releve || !lieux || !precise) return [];
-    const [courte, longue] = DUREES_BALADE.map((duree) => proposerBalade(lieux, releve, duree));
+    const [courte, longue] = DUREES_BALADE.map((duree) => proposerBalade(lieux, releve, duree, gagne));
     // Une heure n'a d'intérêt que si elle montre plus de lieux.
     return [courte, longue].filter(
       (b): b is Balade => !!b && (b === courte || !courte || b.etapes.length > courte.etapes.length),
     );
-  }, [lieux, releve, precise]);
+  }, [lieux, releve, precise, gagne]);
   const etapes = useMemo(() => {
     if (!balade || !lieux) return null;
     const parCle = new Map(endroits(lieux, { lat: 0, lng: 0 }).map((e) => [e.cle, e]));
@@ -203,17 +265,21 @@ export default function AutourScreen() {
   function choisirMode(m: Mode) {
     setMode(m);
     setVille(null);
+    setChoisi(null);
     enHaut();
   }
 
   function choisirVille(v: string | null) {
     if (v) noter('autour_ville');
     setVille(v);
+    setChoisi(null);
     enHaut();
   }
 
   function suivre(b: BaladeEnCours | null) {
     setBalade(b);
+    setChoisi(null);
+    setChoixBalade(false);
     // Une balade finie ne revient pas à la prochaine ouverture.
     void garderBalade(b && b.index < b.etapes.length ? b : null);
     enHaut();
@@ -242,49 +308,144 @@ export default function AutourScreen() {
   const pres = !enBalade && mode === 'pres';
   const chargement = !lieux && !horsLigne;
   const cartes = !lieux || enBalade ? [] : pres ? (etat === 'pret' && vue ? vue.endroits : []) : deVille;
-  const villeProche = pres && vue?.aPied ? vue.endroits[0]?.ville : null;
-  const compteur = carnet.find((v) => v.ville === (pres ? villeProche : ville));
+  const villeProche = vue?.aPied ? vue.endroits[0]?.ville : null;
+  const compteur = compteurs.find((v) => v.ville === (enBalade ? etape?.ville : pres ? villeProche : ville));
+  const ici = direct ?? releve;
 
   function intro() {
     if (mode === 'villes') return t('autour.introVille');
     return etat === 'pret' && vue && !vue.aPied && vue.endroits.length > 0 ? t('autour.introLoin') : t('autour.intro');
   }
 
+  function ouvrirCarnet(v: string) {
+    const params: ParamsCarnet = {
+      ville: v,
+      lieux: endroitsDeVille(lieux ?? [], v).map((e) => ({ cle: e.cle, nom: e.nom, gagne: gagne(e) })),
+      balades: carnet.balades.filter((b) => b.ville === v),
+    };
+    navigation.navigate('Carnet', params);
+  }
+
+  function garder(nouveau: Carnet) {
+    setCarnet(nouveau);
+    // Un carnet qu'on n'a pas pu relire ne doit pas être écrasé.
+    if (carnetLu) void garderCarnet(nouveau);
+  }
+
+  function etatMacaron(e: Endroit): EtatMacaron {
+    if (gagne(e)) return 'gagne';
+    if (!ici) return 'sansPosition';
+    return aPortee(distanceM(ici, e), ici.precision) ? 'portee' : 'loin';
+  }
+
+  function valider(e: Endroit) {
+    if (etatMacaron(e) !== 'portee') return;
+    const nouveau = ajouterMacaron(carnet, e, Date.now());
+    garder(nouveau);
+    const acquis = testeurMacaron(nouveau);
+    const deLaVille = endroitsDeVille(lieux ?? [], e.ville);
+    const compte = deLaVille.filter(acquis).length;
+    const palier =
+      compte === deLaVille.length
+        ? t('macaron.complet', { ville: e.ville })
+        : paliers(deLaVille.length).includes(compte)
+          ? t('macaron.badge', { nombre: compte })
+          : null;
+    const derniere = enBalade && balade.index === etapes.length - 1;
+    const suite = t(!enBalade ? 'macaron.continuer' : derniere ? 'balade.terminer' : 'balade.suivante');
+    setFete({ type: 'lieu', endroit: e, palier, suite });
+  }
+
+  /** L'étape suivante. Vrai si la balade s'achève sur son macaron. */
+  function avancer(): boolean {
+    if (!enBalade) return false;
+    allerA(balade.index + 1);
+    if (balade.index < etapes.length - 1 || !etapes.every(gagne)) return false;
+    garder(ajouterBalade(carnet, etapes, Date.now()));
+    setFete({
+      type: 'balade',
+      depart: etapes[0].nom,
+      arrivee: etapes[etapes.length - 1].nom,
+      suite: t('balade.revenir'),
+    });
+    return true;
+  }
+
+  function fermerFete() {
+    if (fete?.type === 'balade') suivre(null);
+    else if (avancer()) return;
+    setFete(null);
+  }
+
+  function carnetDepuisFete() {
+    const v = fete?.type === 'lieu' ? fete.endroit.ville : etapes?.[0].ville;
+    if (fete?.type === 'balade') suivre(null);
+    else if (avancer()) return;
+    setFete(null);
+    if (v) ouvrirCarnet(v);
+  }
+
+  const gain = (e: Endroit) => (
+    <GainMacaron etat={etatMacaron(e)} onValider={() => valider(e)} onCarnet={() => ouvrirCarnet(e.ville)} />
+  );
+  const celebration = fete && <FeteMacaron fete={fete} onSuite={fermerFete} onCarnet={carnetDepuisFete} />;
+
+  const surLaCarte = pres || enBalade ? partout : deVille;
+  const cartePossible = enBalade ? !!etape : cartes.length > 0;
+  const enCarte = affichage === 'carte' && cartePossible;
+
+  const titre = (
+    <View style={styles.titreLigne}>
+      <Text style={styles.titre} accessibilityRole="header">
+        {t('autour.titre')}
+      </Text>
+      {cartePossible && (
+        <TouchableOpacity
+          style={styles.bascule}
+          accessibilityRole="button"
+          onPress={() => setAffichage(enCarte ? 'liste' : 'carte')}
+        >
+          <Ionicons name={enCarte ? 'list' : 'map-outline'} size={18} color="#b3402f" />
+          <Text style={styles.basculeTexte}>{t(enCarte ? 'carte.versListe' : 'carte.versCarte')}</Text>
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+  const modes = !enBalade && (
+    <View style={styles.modes} accessibilityRole="tablist">
+      {(['pres', 'villes'] as const).map((m) => (
+        <TouchableOpacity
+          key={m}
+          style={[styles.mode, m === mode && styles.modeActif]}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: m === mode }}
+          onPress={() => choisirMode(m)}
+        >
+          <Text style={[styles.modeTexte, m === mode && styles.modeTexteActif]}>
+            {t(m === 'pres' ? 'autour.modePres' : 'autour.modeVilles')}
+          </Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+
   const entete = (
     <View style={styles.entete}>
       <View style={styles.titres}>
-        <Text style={styles.titre} accessibilityRole="header">
-          {t('autour.titre')}
-        </Text>
+        {titre}
         {!enBalade && <Text style={styles.intro}>{intro()}</Text>}
       </View>
-
-      {!enBalade && (
-        <View style={styles.modes} accessibilityRole="tablist">
-          {(['pres', 'villes'] as const).map((m) => (
-            <TouchableOpacity
-              key={m}
-              style={[styles.mode, m === mode && styles.modeActif]}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: m === mode }}
-              onPress={() => choisirMode(m)}
-            >
-              <Text style={[styles.modeTexte, m === mode && styles.modeTexteActif]}>
-                {t(m === 'pres' ? 'autour.modePres' : 'autour.modeVilles')}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      )}
+      {modes}
 
       {enBalade && (
         <SuiviBalade
           balade={balade}
           etapes={etapes}
-          distance={etape && releve ? libelleDistance(distanceM(releve, etape), precise) : undefined}
+          distance={etape && ici ? libelleDistance(distanceM(ici, etape), precise) : undefined}
+          gain={etape && gain(etape)}
           ouverture={ouverture}
           onOuvrir={ouvrir}
-          onAller={allerA}
+          onAller={(index) => (index === balade.index + 1 ? avancer() : allerA(index))}
           onArreter={() => suivre(null)}
         />
       )}
@@ -345,66 +506,198 @@ export default function AutourScreen() {
           {vue.endroits.length === 0 && (
             <Message icone="map-outline" titre={t('autour.videTitre')} texte={t('autour.videTexte')} />
           )}
-          {balades.length > 0 && <PropositionBalade balades={balades} onPartir={partir} />}
         </>
       )}
 
-      {mode === 'villes' && !enBalade && !ville && carnet.length > 0 && (
-        <Carnet carnet={carnet} onChoisir={choisirVille} />
-      )}
-      {!enBalade && compteur && <Compteur ville={compteur} />}
-      {mode === 'villes' && !enBalade && ville && (
-        <TouchableOpacity style={styles.changer} accessibilityRole="button" onPress={() => choisirVille(null)}>
-          <Ionicons name="arrow-back" size={18} color="#b3402f" />
-          <Text style={styles.changerTexte}>{t('autour.choisirVille')}</Text>
-        </TouchableOpacity>
+      {mode === 'villes' && !enBalade && !ville && compteurs.length > 0 && (
+        <Villes compteurs={compteurs} onChoisir={choisirVille} />
       )}
     </View>
   );
 
-  return (
-    <FlatList
-      ref={liste}
-      style={styles.container}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + 20 }]}
-      data={cartes}
-      keyExtractor={(e) => e.cle}
-      renderItem={({ item }) => (
-        <CarteEndroit
-          endroit={item}
-          surtitre={pres ? libelleDistance(item.metres, precise) : undefined}
-          ouverture={ouverture}
-          onOuvrir={ouvrir}
-        />
-      )}
-      ListHeaderComponent={entete}
-      initialNumToRender={4}
-      windowSize={7}
-      refreshControl={<RefreshControl refreshing={rafraichit} onRefresh={() => void rafraichir()} />}
+  const barre = (
+    <EnteteAutour
+      ville={compteur?.ville ?? null}
+      compte={compteur?.decouverts ?? 0}
+      total={compteur?.total ?? 0}
+      onVille={enBalade ? undefined : () => choisirMode('villes')}
+      onCarnet={() => compteur && ouvrirCarnet(compteur.ville)}
+      affichage={affichage}
+      onAffichage={setAffichage}
+      balade={
+        enBalade
+          ? { active: true, onPress: () => suivre(null) }
+          : pres && balades.length > 0
+            ? {
+                active: false,
+                onPress: () => {
+                  setChoisi(null);
+                  setChoixBalade((c) => !c);
+                },
+              }
+            : undefined
+      }
     />
   );
-}
 
-/** « 7 sur 31 lieux découverts », pour la ville affichée. */
-function Compteur({ ville }: { ville: VilleAExplorer }) {
-  const complet = ville.decouverts === ville.total;
-  return (
-    <View style={styles.compteur}>
-      <Text style={styles.compteurTexte}>
-        {complet ? t('autour.compteurComplet', { ville: ville.ville }) : t('autour.compteur', { ...ville })}
-      </Text>
-      <View style={styles.jauge}>
-        <View style={[styles.jaugePleine, { width: `${(100 * ville.decouverts) / ville.total}%` }]} />
+  if (enCarte) {
+    const fiche = enBalade ? etape : surLaCarte.find((e) => e.cle === choisi);
+    const distance = fiche && ici ? libelleDistance(distanceM(ici, fiche), precise) : undefined;
+    const rang = enBalade ? t('balade.etape', { rang: balade.index + 1, total: etapes.length }) : undefined;
+    return (
+      <View style={styles.container}>
+        <CarteAutour
+          // Une autre ville ou une balade : la carte repart sur son cadre.
+          key={enBalade ? `balade-${balade.debut}` : (ville ?? 'pres')}
+          endroits={surLaCarte}
+          gagne={gagne}
+          vises={fiche && !enBalade ? [fiche] : enBalade ? etapes : pres && releve ? [releve, ...cartes] : surLaCarte}
+          ici={ici}
+          visible={visible}
+          choisi={choisi}
+          onChoisir={(cle) => {
+            setChoixBalade(false);
+            if (!enBalade) setChoisi(cle);
+          }}
+          onEchec={() => {
+            setSansCarte(true);
+            setAffichage('liste');
+            alerteReseau(t('carte.erreur'));
+          }}
+          balade={enBalade ? { etapes, index: balade.index } : undefined}
+          hautLibre={hauteurEntete}
+          basLibre={fiche ? hauteurFiche : 0}
+        />
+        <View
+          style={[styles.haut, { paddingTop: insets.top + 8 }]}
+          pointerEvents="box-none"
+          onLayout={(e) => setHauteurEntete(Math.round(e.nativeEvent.layout.height))}
+        >
+          {barre}
+        </View>
+        <View
+          style={[styles.bas, { maxHeight: hauteurFenetre - insets.top - hauteurEntete - 110 }]}
+          pointerEvents="box-none"
+          onLayout={(e) => setHauteurFiche(Math.round(e.nativeEvent.layout.height))}
+        >
+          {fiche && !enBalade && (
+            <TouchableOpacity
+              style={styles.fermer}
+              accessibilityRole="button"
+              accessibilityLabel={t('carte.fermer')}
+              onPress={() => setChoisi(null)}
+            >
+              <Ionicons name="close" size={22} color="#1a1a1a" />
+            </TouchableOpacity>
+          )}
+          {fiche && (
+            <ScrollView style={styles.fiche} bounces={false}>
+              <CarteEndroit
+                key={fiche.cle}
+                endroit={fiche}
+                surtitre={[rang, distance].filter(Boolean).join(' · ')}
+                trajet={enBalade}
+                basse
+                gain={gain(fiche)}
+                ouverture={ouverture}
+                onOuvrir={ouvrir}
+              />
+            </ScrollView>
+          )}
+          {enBalade && etape && (
+            <TouchableOpacity style={styles.suivante} accessibilityRole="button" onPress={avancer}>
+              <Text style={styles.suivanteTexte}>
+                {t(balade.index === etapes.length - 1 ? 'balade.terminer' : 'balade.suivante')}
+              </Text>
+            </TouchableOpacity>
+          )}
+          {!fiche && pres && !precise && <Text style={[styles.note, styles.noteCarte]}>{t('autour.approximative')}</Text>}
+          {!fiche && pres && choixBalade && <PropositionBalade balades={balades} onPartir={partir} />}
+        </View>
+        {celebration}
       </View>
+    );
+  }
+
+  if (cartePossible && !enBalade) {
+    const enListe =
+      pres && vue?.aPied
+        ? partout.filter((e) => e.ville === villeProche || minutesAPied(e.metres) <= MINUTES_MAX)
+        : cartes;
+    return (
+      <View style={styles.container}>
+        <View style={[styles.hautListe, { paddingTop: insets.top + 8 }]}>{barre}</View>
+        <FlatList
+          ref={liste}
+          style={styles.container}
+          contentContainerStyle={styles.contenuListe}
+          data={enListe}
+          keyExtractor={(e) => e.cle}
+          extraData={[choisi, ouverture, ici, gagne]}
+          ListHeaderComponent={
+            <View style={styles.avantListe}>
+              {pres && !precise && <Text style={styles.note}>{t('autour.approximative')}</Text>}
+              {pres && choixBalade && <PropositionBalade balades={balades} onPartir={partir} />}
+            </View>
+          }
+          renderItem={({ item, index }) => {
+            const etatLieu = etatMacaron(item);
+            const dessin = etatLieu === 'gagne' || etatLieu === 'portee' ? etatLieu : 'decouvrir';
+            const distance = ici ? libelleDistance(distanceM(ici, item), precise) : undefined;
+            return (
+              <View style={[styles.rangee, index === 0 && styles.premiere, index === enListe.length - 1 && styles.derniere]}>
+                <LigneLieu
+                  image={EPINGLES[`${typeLieu(item.nom)}-${dessin}`]}
+                  nom={item.nom}
+                  etat={t(dessin === 'decouvrir' ? 'macaron.aDecouvrir' : `macaron.${dessin}`)}
+                  distance={distance}
+                  premiere={index === 0}
+                  onPress={() => {
+                    if (sansCarte) return setChoisi(choisi === item.cle ? null : item.cle);
+                    setChoixBalade(false);
+                    setChoisi(item.cle);
+                    setAffichage('carte');
+                  }}
+                />
+                {sansCarte && choisi === item.cle && (
+                  <View style={styles.depliee}>
+                    <CarteEndroit
+                      endroit={item}
+                      surtitre={distance}
+                      gain={gain(item)}
+                      ouverture={ouverture}
+                      onOuvrir={ouvrir}
+                    />
+                  </View>
+                )}
+              </View>
+            );
+          }}
+          refreshControl={<RefreshControl refreshing={rafraichit} onRefresh={() => void rafraichir()} />}
+        />
+        {celebration}
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.container}>
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 20 }]}
+        refreshControl={<RefreshControl refreshing={rafraichit} onRefresh={() => void rafraichir()} />}
+      >
+        {entete}
+      </ScrollView>
+      {celebration}
     </View>
   );
 }
 
-/** Les villes à explorer, chacune avec ce qu'on y a déjà découvert. */
-function Carnet({ carnet, onChoisir }: { carnet: VilleAExplorer[]; onChoisir: (ville: string) => void }) {
+/** Les villes à explorer, chacune avec ses macarons gagnés. */
+function Villes({ compteurs, onChoisir }: { compteurs: VilleAExplorer[]; onChoisir: (ville: string) => void }) {
   return (
     <View style={styles.carte}>
-      {carnet.map((v, i) => (
+      {compteurs.map((v, i) => (
         <TouchableOpacity
           key={v.ville}
           style={[styles.villeLigne, i > 0 && styles.trait]}
@@ -454,6 +747,49 @@ const styles = StyleSheet.create({
   entete: { gap: 16 },
   titres: { gap: 6 },
   titre: { fontSize: 28, lineHeight: 34, fontWeight: '800', letterSpacing: -0.4, color: '#1a1a1a' },
+  titreLigne: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  bascule: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: '#fbeeeb',
+  },
+  basculeTexte: { fontSize: 15, fontWeight: '700', color: '#b3402f' },
+  haut: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 14 },
+  bas: { position: 'absolute', left: 10, right: 10, bottom: 10, gap: 8 },
+  hautListe: { paddingHorizontal: 14, paddingBottom: 10 },
+  avantListe: { gap: 10, paddingBottom: 4 },
+  contenuListe: { paddingHorizontal: 14, paddingBottom: 30 },
+  rangee: { paddingHorizontal: 16, borderLeftWidth: 1, borderRightWidth: 1, borderColor: '#e6e1db', backgroundColor: '#fff' },
+  premiere: { borderTopWidth: 1, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
+  derniere: { borderBottomWidth: 1, borderBottomLeftRadius: 16, borderBottomRightRadius: 16 },
+  depliee: { paddingBottom: 14 },
+  suivante: {
+    minHeight: 48,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#e6e1db',
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  suivanteTexte: { fontSize: 16, fontWeight: '700', color: '#b3402f' },
+  fiche: { flexGrow: 0, flexShrink: 1, borderRadius: 16 },
+  fermer: {
+    alignSelf: 'flex-end',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#e6e1db',
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  noteCarte: { padding: 10, borderRadius: 12, overflow: 'hidden', backgroundColor: '#fff' },
   intro: { fontSize: 16, lineHeight: 23, color: '#6a605b' },
   modes: { flexDirection: 'row', gap: 3, padding: 3, borderRadius: 13, backgroundColor: '#efeae4' },
   mode: { flex: 1, minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
@@ -469,16 +805,10 @@ const styles = StyleSheet.create({
     borderColor: '#e6e1db',
     backgroundColor: '#fff',
   },
-  compteur: { gap: 8 },
-  compteurTexte: { fontSize: 15, lineHeight: 21, fontWeight: '700', color: '#1a1a1a' },
-  jauge: { height: 6, borderRadius: 3, overflow: 'hidden', backgroundColor: '#e6e1db' },
-  jaugePleine: { height: 6, borderRadius: 3, backgroundColor: '#b3402f' },
   villeLigne: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 54, paddingVertical: 10 },
   trait: { borderTopWidth: 1, borderTopColor: '#efeae4' },
   villeNom: { flex: 1, minWidth: 0, fontSize: 17, lineHeight: 23, fontWeight: '600', color: '#1a1a1a' },
   villeCompte: { fontSize: 14, color: '#6a605b' },
-  changer: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, alignSelf: 'flex-start' },
-  changerTexte: { fontSize: 16, fontWeight: '700', color: '#b3402f' },
   message: { alignItems: 'center', paddingVertical: 26, gap: 8 },
   messageTitre: { fontSize: 19, lineHeight: 25, fontWeight: '800', color: '#1a1a1a', textAlign: 'center' },
   messageTexte: { fontSize: 16, lineHeight: 23, color: '#4d4844', textAlign: 'center' },

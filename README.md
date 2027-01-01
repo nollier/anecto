@@ -638,6 +638,15 @@ on conflict (plateforme) do update
    set version = excluded.version, nouveaute = excluded.nouveaute, disponible_le = now();
 ```
 
+La carte est celle de MapLibre, avec le fond OpenFreeMap (`src/lib/fondDeCarte.ts`) :
+ni clé, ni compte. MapLibre est natif : l'ajouter exige aussi un build. Si le
+fond ne se charge pas, l'écran passe à la liste.
+
+Un macaron se gagne à moins de 100 m du lieu (`src/lib/macarons.ts`). Le carnet
+dit où le lecteur est allé : il reste sur le téléphone, sans copie en base. Il
+se perd donc en changeant d'appareil. `typeLieu()` choisit le dessin d'après le
+nom du lieu ; `scripts/dessiner-lieux.mjs` les dessine.
+
 La fonction `situer-anecdotes` donne un point à chaque anecdote validée, tiré de
 l'article Wikipédia ou de la notice Mérimée qu'elle cite. Sans point sûr,
 `lieux_anecdotes.motif` dit pourquoi. Pour corriger un lieu à la main, mets

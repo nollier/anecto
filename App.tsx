@@ -26,6 +26,7 @@ import AuthScreen from './src/screens/AuthScreen';
 import CommunauteScreen from './src/screens/CommunauteScreen';
 import IdeeScreen from './src/screens/IdeeScreen';
 import AutourScreen from './src/screens/AutourScreen';
+import CarnetScreen from './src/screens/CarnetScreen';
 import { TailleLectureProvider } from './src/components/ReglageTaille';
 
 const Tab = createBottomTabNavigator();
@@ -77,11 +78,22 @@ const ICONES_ONGLET: Record<string, keyof typeof Ionicons.glyphMap> = {
   Réglages: 'settings',
 };
 
-/** L'onglet Autour : les lieux proches, et l'histoire choisie en écran empilé. */
+/** L'onglet Autour : les lieux proches, l'histoire choisie et le carnet en écrans empilés. */
 function OngletAutour() {
   return (
     <PileAutour.Navigator>
       <PileAutour.Screen name="Lieux" component={AutourScreen} options={{ headerShown: false }} />
+      <PileAutour.Screen
+        name="Carnet"
+        component={CarnetScreen}
+        options={{
+          title: '',
+          headerBackTitle: 'Carte',
+          headerShadowVisible: false,
+          headerStyle: { backgroundColor: '#faf6f1' },
+          headerTintColor: '#b3402f',
+        }}
+      />
       <PileAutour.Screen
         name="AnecdoteAutour"
         component={AnecdoteScreen}

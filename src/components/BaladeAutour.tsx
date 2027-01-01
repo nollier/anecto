@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { type ReactNode } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { Balade, BaladeEnCours, Endroit } from '../lib/autour';
@@ -28,6 +28,7 @@ export function SuiviBalade({
   balade,
   etapes,
   distance,
+  gain,
   ouverture,
   onOuvrir,
   onAller,
@@ -37,6 +38,8 @@ export function SuiviBalade({
   etapes: Endroit[];
   /** Jusqu'à l'étape en cours. */
   distance?: string;
+  /** Le macaron de l'étape en cours. */
+  gain?: ReactNode;
   ouverture: string | null;
   onOuvrir: (id: string) => void;
   onAller: (index: number) => void;
@@ -68,6 +71,7 @@ export function SuiviBalade({
         endroit={etape}
         surtitre={distance ? `${rang} · ${distance}` : rang}
         trajet
+        gain={gain}
         ouverture={ouverture}
         onOuvrir={onOuvrir}
       />
